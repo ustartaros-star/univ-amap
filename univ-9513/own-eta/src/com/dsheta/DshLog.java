@@ -62,6 +62,25 @@ public final class DshLog {
         }
     }
 
+    /* ===== 音频焦点诊断（v267，音乐共存问题排查） ===== */
+    public static void audioFocus(int hint) {
+        w("AudioFocus", "requestFocusSystem hint=" + hint);
+    }
+
+    public static void audioFocusReq(int durationHint, int audioType) {
+        w("AudioFocus", "requestFocus durationHint=" + durationHint + " audioType=" + audioType);
+    }
+
+    public static void audioFocusCfg(int durationHint, int audioType, int audioMode,
+                                     int needFocus, int playWithoutFocus) {
+        w("AudioFocus", "cfg durationHint=" + durationHint + " audioType=" + audioType
+                + " audioMode=" + audioMode + " needFocus=" + needFocus
+                + " playWithoutFocus=" + playWithoutFocus);
+    }
+
+    public static void audioFocusAbandon() {
+        w("AudioFocus", "abandonAudioFocus");
+    }
     /** 安装全局未捕获异常记录（写文件后交给原处理器）。 */
     public static void installCrashHandler() {
         if (installed) {
