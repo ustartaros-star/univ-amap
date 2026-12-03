@@ -106,6 +106,7 @@ final class EtaConfig {
     static volatile float instPitch = -1f;   /* <0 = 不强制（尚未验证可用时不用） */
     /* 超速红边呼吸光（副屏镜像） */
     static volatile boolean redEdge = true;
+    static volatile boolean vehAudio = true;   /* v271：车机导航音源桥（方案A实验） */
     /* 模拟器(houdini)下默认关闭 native 钩子；真车 ARM 自动启用。真车/模拟器可手动打开 */
     static volatile boolean nativeEnhance = false;
 
@@ -173,6 +174,7 @@ final class EtaConfig {
         instLock = sp.getBoolean("instLock", false);
         instPitch = Math.min(89f, sp.getFloat("instPitch", -1f));
         redEdge = sp.getBoolean("redEdge", true);
+        vehAudio = sp.getBoolean("vehAudio", true);
         nativeEnhance = sp.getBoolean("nativeEnhance", false);
             /* v263：默认值迁移——副屏超速红边、日夜跟随大灯 默认开启（仅迁移一次） */
             try {
@@ -232,7 +234,7 @@ final class EtaConfig {
                 .putFloat("viewPitch", viewPitch)
                 .putBoolean("instLock", instLock)
                 .putFloat("instPitch", instPitch)
-                .putBoolean("redEdge", redEdge)
+                .putBoolean("redEdge", redEdge).putBoolean("vehAudio", vehAudio)
                 .putBoolean("nativeEnhance", nativeEnhance)
                     .commit();
             Log.w(TAG, "config saved");

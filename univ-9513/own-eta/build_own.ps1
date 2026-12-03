@@ -58,6 +58,8 @@ if ($LASTEXITCODE -ne 0) { throw 'patch daynight manifest failed' }
 if ($LASTEXITCODE -ne 0) { throw 'patch audio focus failed' }
 & $Python "$own\tools\patch_audio_mixfix.py"
 if ($LASTEXITCODE -ne 0) { throw 'patch audio mixfix failed' }
+& $Python "$own\tools\patch_veh_audio.py"
+if ($LASTEXITCODE -ne 0) { throw 'patch veh audio failed' }
 
 # 3.5) 编译 JNI 钩子库（SAPA 深度数据抓取）
 Write-Host '[3.5/6] build JNI hook lib...'
@@ -76,6 +78,14 @@ Write-Host '[5/6] splice classes3.dex...'
 $withdex = Join-Path $out 'feiping_own_dex.apk'
 & $Python "$own\tools\splice_add.py" $unsigned $withdex "$build\dex\classes.dex"
 if ($LASTEXITCODE -ne 0) { throw 'splice failed' }
+$dex4 = Join-Path $own 'support\classes4.dex'
+if (Test-Path $dex4) {
+    Write-Host '[5b/6] splice classes4.dex (veh audio SDK)...'
+    $withdex2 = Join-Path $out 'feiping_own_dex2.apk'
+    & $Python "$own\tools\splice_add.py" $withdex $withdex2 $dex4 classes4.dex
+    if ($LASTEXITCODE -ne 0) { throw 'splice classes4 failed' }
+    $withdex = $withdex2
+}
 $aligned = Join-Path $out 'feiping_own_aligned.apk'
 & "$own\tools\zipalign.exe" -p -f 4 $withdex $aligned
 if ($LASTEXITCODE -ne 0) { throw 'zipalign failed' }

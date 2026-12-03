@@ -952,7 +952,22 @@ public final class EtaBootstrap extends ContentProvider {
             sendState(context);
             return;
         }
-        if ("asvghook".equals(cmd)) {
+        if ("vehaudio".equals(cmd)) {
+            int on = intent.getIntExtra("on", EtaConfig.vehAudio ? 1 : 0);
+            EtaConfig.vehAudio = on != 0;
+            try {
+                EtaConfig.save(context);
+            } catch (Throwable ignore) {
+            }
+            Log.w(TAG, "vehaudio=" + EtaConfig.vehAudio);
+            DshLog.w("VehAudio", "toggle " + EtaConfig.vehAudio);
+            VehAudioBridge.dump();
+            return;
+        }
+        if ("vehaudstats".equals(cmd)) {
+            VehAudioBridge.dump();
+            return;
+        }        if ("asvghook".equals(cmd)) {
             try {
                 boolean ok = NativeBridge.installAsvgHook();
                 Log.w(TAG, "asvghook installed=" + ok);
