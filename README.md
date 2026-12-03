@@ -66,8 +66,3 @@ adb pull /sdcard/nvalogs .\nvalogs
 
 - 文件名后缀 `vNNN` 递增；不改高德原包 versionCode/versionName。
 - 构建脚本 `build_own.ps1` 必须保持 UTF-8 with BOM + CRLF。
-
-## 身份/发布
-
-- Gitee 仓库：`https://gitee.com/jiuyueji/univ-amap.git`
-- 提交身份固定：`jiuyueji <jiuyueji@user.noreply.gitee.com>`，推送使用 jiuyueji 账号。
