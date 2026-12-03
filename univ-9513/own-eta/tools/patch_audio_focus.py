@@ -1,12 +1,13 @@
-"""音频焦点诊断插桩（音乐共存问题，v267）
+"""音频焦点诊断插桩（v267 起，v269 修复验证器问题）
 
-在高德音频焦点请求链路上插入日志，输出到 logcat 与模块回环日志（DshLog）：
-  AndroidAudioControl.requestFocusSystem(int hint)      -> hint 值（混音模式最终传给系统的焦点提示）
-  o6.D(int durationHint, int audioType)                 -> 实际请求参数
-  o6.D 内 AudioConfigData 关键字段                      -> isNeedAudioRequestFocus / isPlayWithoutFocusSucced
-  AndroidAudioControl.abandomFocusSystem()              -> 放弃焦点时机
+在高德音频焦点链路上加最小日志（输出 logcat + nvalogs）：
+  AndroidAudioControl.requestFocusSystem(int hint) -> hint 值（混音模式最终传给系统的焦点提示）
+  AndroidAudioControl.abandomFocusSystem()          -> 放弃焦点时机
+  o6.D(int durationHint, int audioType)            -> 实际请求参数
 
-用于判断：音乐共存/压低/暂停 三种设置下 hint 分别是多少、是否一直以 MAY_DUCK 请求焦点。
+注意（v269）：此处只记录 int 参数，**不要**读 AudioConfigData 的 boolean 字段——
+smali 必须用 iget-boolean；用 iget 会让验证器拒绝整个 o6 类（VerifyError，启动崩溃）。
+v267/v268 曾用 iget 读 boolean 导致崩溃，本脚本会自动修复该坏块。
 """
 import io
 import os
@@ -17,11 +18,22 @@ aac = os.path.join(own, 'work', 'feiping', 'smali', 'com', 'autonavi', 'amapauto
                    'AndroidAudioControl.smali')
 o6 = os.path.join(own, 'work', 'feiping', 'smali', 'o6.smali')
 
+if not os.path.exists(aac) or not os.path.exists(o6):
+    sys.exit('smali not found (need work/feiping tree)')
+
+
+def read(p):
+    return io.open(p, encoding='utf-8', newline='').read()
+
+
+def write(p, s):
+    io.open(p, 'w', encoding='utf-8', newline='').write(s)
+
 
 def insert_after_locals(path, method_sig, hook, marker):
-    s = io.open(path, encoding='utf-8', newline='').read()
+    s = read(path)
     if marker in s:
-        print('%s already patched' % os.path.basename(path))
+        print('%s already patched: %s' % (os.path.basename(path), marker))
         return
     i = s.find(method_sig)
     if i < 0:
@@ -30,13 +42,23 @@ def insert_after_locals(path, method_sig, hook, marker):
     nl = s.find('\n', j)
     if j < 0 or nl < 0:
         sys.exit('.locals not found for %s' % method_sig)
-    s = s[:nl + 1] + hook + s[nl + 1:]
-    io.open(path, 'w', encoding='utf-8', newline='').write(s)
+    write(path, s[:nl + 1] + hook + s[nl + 1:])
     print('patched %s :: %s' % (os.path.basename(path), marker))
 
 
-if not os.path.exists(aac) or not os.path.exists(o6):
-    sys.exit('smali not found (need work/feiping tree)')
+# ---- 先修复 v267/v268 的坏块（iget 读 boolean 导致 VerifyError）----
+s = read(o6)
+if 'audioFocusCfg' in s:
+    start = s.find('    invoke-static {p1, p2}, Lcom/dsheta/DshLog;->audioFocusReq(II)V')
+    endmark = '    invoke-static {p1, p2, v1, v2, v3}, Lcom/dsheta/DshLog;->audioFocusCfg(IIIIZ)V'
+    end = s.find(endmark, start)
+    if start >= 0 and end > start:
+        end += len(endmark)
+        s = s[:start] + '    invoke-static {p1, p2}, Lcom/dsheta/DshLog;->audioFocusReq(II)V' + s[end:]
+        write(o6, s)
+        print('repaired broken audioFocusCfg block in o6.D')
+    else:
+        print('warning: audioFocusCfg present but block markers not found')
 
 insert_after_locals(
     aac,
@@ -50,15 +72,10 @@ insert_after_locals(
     '    invoke-static {}, Lcom/dsheta/DshLog;->audioFocusAbandon()V\n',
     'DshLog;->audioFocusAbandon()')
 
-# o6.D(II)I：log 请求参数 + AudioConfigData 关键字段
-d_hook = (
-    '    invoke-static {p1, p2}, Lcom/dsheta/DshLog;->audioFocusReq(II)V\n'
-    '    :audio_cfg_try\n'
-    '    iget-object v0, p0, Lo6;->o:Lcom/autonavi/amapauto/jni/config/AudioConfigData;\n'
-    '    iget v1, v0, Lcom/autonavi/amapauto/jni/config/AudioConfigData;->audioMode:I\n'
-    '    iget v2, v0, Lcom/autonavi/amapauto/jni/config/AudioConfigData;->isNeedAudioRequestFocus:Z\n'
-    '    iget v3, v0, Lcom/autonavi/amapauto/jni/config/AudioConfigData;->isPlayWithoutFocusSucced:Z\n'
-    '    invoke-static {p1, p2, v1, v2, v3}, Lcom/dsheta/DshLog;->audioFocusCfg(IIIIZ)V\n'
-)
-insert_after_locals(o6, '.method public D(II)I', d_hook, 'DshLog;->audioFocusReq(II)')
-print('audio focus instrumentation done')
+insert_after_locals(
+    o6,
+    '.method public D(II)I',
+    '    invoke-static {p1, p2}, Lcom/dsheta/DshLog;->audioFocusReq(II)V\n',
+    'DshLog;->audioFocusReq(II)')
+
+print('audio focus instrumentation done (v269, minimal & verifier-safe)')
