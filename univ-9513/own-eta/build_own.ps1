@@ -56,6 +56,8 @@ if ($LASTEXITCODE -ne 0) { throw 'patch lane driveway failed' }
 if ($LASTEXITCODE -ne 0) { throw 'patch daynight manifest failed' }
 & $Python "$own\tools\patch_audio_focus.py"
 if ($LASTEXITCODE -ne 0) { throw 'patch audio focus failed' }
+& $Python "$own\tools\patch_audio_mixfix.py"
+if ($LASTEXITCODE -ne 0) { throw 'patch audio mixfix failed' }
 
 # 3.5) 编译 JNI 钩子库（SAPA 深度数据抓取）
 Write-Host '[3.5/6] build JNI hook lib...'
