@@ -964,43 +964,7 @@ public final class EtaBootstrap extends ContentProvider {
             VehAudioBridge.dump();
             return;
         }
-        if ("msprobe".equals(cmd)) {
-            boolean ok = NativeBridge.installMsProbe();
-            Log.w(TAG, "msprobe installed=" + ok);
-            return;
-        }
-        if ("msstats".equals(cmd)) {
-            NativeBridge.msStats();
-            return;
-        }
-        if ("mscv".equals(cmd)) {
-            int on = intent.getIntExtra("on", 1);
-            int type = intent.getIntExtra("type", 7);
-            NativeBridge.msCrossViewForce(on, type);
-            Log.w(TAG, "mscv on=" + on + " type=" + type);
-            return;
-        }        if ("msmode2".equals(cmd)) {
-            int engine = intent.getIntExtra("engine", 5);
-            int x = intent.getIntExtra("x", 1436);
-            int y = intent.getIntExtra("y", 213);
-            int w = intent.getIntExtra("w", 472);
-            int h = intent.getIntExtra("h", 342);
-            NativeBridge.msApplyMode2(engine, x, y, w, h);
-            Log.w(TAG, "msmode2 engine=" + engine + " rect=" + x + "," + y + "," + w + "," + h);
-            return;
-        }        if ("msheight".equals(cmd)) {
-            int engine = intent.getIntExtra("engine", 5);
-            int height = intent.getIntExtra("height", 0);
-            NativeBridge.msApplyHeight(engine, height);
-            Log.w(TAG, "msheight engine=" + engine + " height=" + height);
-            return;
-        }        if ("msforce".equals(cmd)) {
-            int h = intent.getIntExtra("height", 0);
-            int show = intent.getIntExtra("show", 0);
-            NativeBridge.msForce(h, show);
-            Log.w(TAG, "msforce height=" + h + " show=" + show);
-            return;
-        }        if ("vehaudstats".equals(cmd)) {
+        if ("vehaudstats".equals(cmd)) {
             VehAudioBridge.dump();
             return;
         }        if ("asvghook".equals(cmd)) {

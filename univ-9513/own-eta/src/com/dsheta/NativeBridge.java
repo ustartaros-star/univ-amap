@@ -71,7 +71,6 @@ final class NativeBridge {
                     public void run() {
                         installViewProbe();
                         installOverspeedHooks();
-                        installMsProbe();
                         /* 启动阶段只下发配置，真正纠偏由主线程 tick 在 15s 后做（避免引擎初始化期崩溃） */
                         setViewLockConfig(EtaConfig.viewLock, EtaConfig.viewLevel,
                                 EtaConfig.viewPitch);
@@ -319,73 +318,6 @@ final class NativeBridge {
         }
     }
 
-    /* ===== 仪表全程路况条/进度条探针（v275） ===== */
-    static boolean installMsProbe() {
-        if (!ensure()) {
-            return false;
-        }
-        try {
-            int ok = nativeInstallMsProbe();
-            Log.w(TAG, "installMsProbe ok=" + ok);
-            DshLog.w("MS", "installMsProbe ok=" + ok);
-            return ok > 0;
-        } catch (Throwable t) {
-            Log.w(TAG, "installMsProbe failed: " + t);
-            return false;
-        }
-    }
-
-    static void msStats() {
-        try {
-            nativeMsStats();
-        } catch (Throwable t) {
-            Log.w(TAG, "msStats failed: " + t);
-        }
-    }
-
-    static void msForce(int height, int show) {
-        try {
-            nativeMsForce(height > 0 ? height : 0, show > 0 ? 1 : 0);
-        } catch (Throwable t) {
-            Log.w(TAG, "msForce failed: " + t);
-        }
-    }
-
-    static void msApplyHeight(int engine, int height) {
-        try {
-            nativeMsApplyHeight(engine, height);
-        } catch (Throwable t) {
-            Log.w(TAG, "msApplyHeight failed: " + t);
-        }
-    }
-
-    static void msApplyMode2(int engine, int x, int y, int w, int h) {
-        try {
-            nativeMsApplyMode2(engine, x, y, w, h);
-        } catch (Throwable t) {
-            Log.w(TAG, "msApplyMode2 failed: " + t);
-        }
-    }
-
-    static void msCrossViewForce(int on, int type) {
-        try {
-            nativeMsCrossViewForce(on, type);
-        } catch (Throwable t) {
-            Log.w(TAG, "msCrossViewForce failed: " + t);
-        }
-    }
-
-    private static native void nativeMsCrossViewForce(int on, int type);
-
-    private static native void nativeMsApplyMode2(int engine, int x, int y, int w, int h);
-
-    private static native void nativeMsApplyHeight(int engine, int height);
-
-    private static native int nativeInstallMsProbe();
-
-    private static native void nativeMsStats();
-
-    private static native void nativeMsForce(int height, int show);
     private static native int nativeInstallOverspeedHooks(Class<?> sink);
 
     private static native int nativeOverspeedState();
