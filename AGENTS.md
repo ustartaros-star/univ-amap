@@ -8,7 +8,7 @@
    - 飞屏包：`univ-9513\own-eta\build_own.ps1 -Version vNNN`（脚本必须保持 UTF-8 BOM + CRLF）
    - 调参 App：`univ-9513\own-eta\build_tuner.ps1 -Version vNN`
    - 模拟行驶：`univ-9513\own-eta\mockdrive\build_mock.ps1 -Version vNN`
-2. **版本**：只递增文件名后缀 `vNNN`；不要改高德原包的 versionCode/versionName。
+2. **版本/命名**：飞屏包固定命名 `飞屏-ETA自绘-西瓜版改-univ-vNNN.apk`（前缀固定，`vNNN` 为版本号，从 v274 起递增）；不要改高德原包的 versionCode/versionName。
 3. **安装**：中文名 APK 偶发 adb 安装失败 → 先复制 ASCII 文件名再 `adb install -r`。
 4. **回环日志**：`/data/local/tmp/nvalogs`（无权限回退 `/sdcard/nvalogs`），保留 5×5MB；排障先 `adb pull`。
 5. **交付**：新 APK/文档/证据图放入 `交付-视野调节-2026-12-02\`，并更新交接文档。

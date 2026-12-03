@@ -36,7 +36,7 @@ C:\Deepseek\Nav9.5.0013\
 # 飞屏包（主交付）
 cd C:\Deepseek\Nav9.5.0013\univ-9513\own-eta
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build_own.ps1 -Version vNNN
-# 产物：out\飞屏-ETA自绘-vNNN.apk
+# 产物：out\飞屏-ETA自绘-西瓜版改-univ-vNNN.apk
 
 # 调参 App
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build_tuner.ps1 -Version vNN
@@ -64,6 +64,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\mockdrive\build_mock.ps1 -
 
 ## 版本约定
 
-- 飞屏包文件名后缀 `vNNN` 递增；调参 `vNN`；模拟行驶 `vNN`。
+- 飞屏包文件名：`飞屏-ETA自绘-西瓜版改-univ-vNNN.apk`（前缀固定，`vNNN` 为版本号，从 v274 起）；调参 `vNN`；模拟行驶 `vNN`。
 - 不改高德原包的 versionCode/versionName（仅文件名后缀区分）。
 - 构建脚本 `build_own.ps1` 必须保持 **UTF-8 with BOM + CRLF**。

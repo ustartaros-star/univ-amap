@@ -37,7 +37,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build_tuner.ps1 -Version v
 powershell -NoProfile -ExecutionPolicy Bypass -File .\mockdrive\build_mock.ps1 -Version vNN  # 模拟行驶
 ```
 
-产物在 `univ-9513/own-eta/out/`（飞屏包文件名 `飞屏-ETA自绘-vNNN.apk`）。
+产物在 `univ-9513/own-eta/out/`（飞屏包文件名 `飞屏-ETA自绘-西瓜版改-univ-vNNN.apk`，`vNNN` 为版本号）。
 
 ## 一键飞屏工具组（Windows）
 
@@ -64,5 +64,5 @@ adb pull /sdcard/nvalogs .\nvalogs
 
 ## 版本约定
 
-- 文件名后缀 `vNNN` 递增；不改高德原包 versionCode/versionName。
+- 飞屏包固定命名 `飞屏-ETA自绘-西瓜版改-univ-vNNN.apk`（从 v274 起）；不改高德原包 versionCode/versionName。
 - 构建脚本 `build_own.ps1` 必须保持 UTF-8 with BOM + CRLF。

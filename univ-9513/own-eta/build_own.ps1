@@ -1,7 +1,7 @@
 ﻿# 一键构建：我们的仪表模块 -> 飞屏包（dex 挂钩、重签名）
-# 用法： powershell -ExecutionPolicy Bypass -File build_own.ps1 [-Version v1]
+# 用法： powershell -ExecutionPolicy Bypass -File build_own.ps1 [-Version v274]
 param(
-    [string]$Version = 'v1',
+    [string]$Version = 'v274',
     [string]$BaseApk = 'E:\360极速浏览器下载\长安UniV飞屏高德9.5.13悬浮 完美锁通道10_空调栏不用管UniV版本请勿下错_sign.apk',
     [string]$Python = 'E:\Software\python3135\python.exe'
 )
@@ -92,7 +92,7 @@ if ($LASTEXITCODE -ne 0) { throw 'zipalign failed' }
 
 # 6) 签名
 Write-Host '[6/6] sign...'
-$final = Join-Path $out ("飞屏-ETA自绘-{0}.apk" -f $Version)
+$final = Join-Path $out ("飞屏-ETA自绘-西瓜版改-univ-{0}.apk" -f $Version)
 & $java -jar "$own\tools\apksigner.jar" sign `
     --ks "$own\tools\amapfull.jks" --ks-pass pass:amap123456 `
     --key-pass pass:amap123456 --ks-key-alias amap `
