@@ -284,6 +284,7 @@ public final class LaneBarOverlay {
         }
     }
 
+    private static volatile String lastSizeLog = "";
     private static String lastRecolorLog = "";
 
     /** 閸?hh 閻㈢喐鍨氶獮璺哄嚒娑撳﹨澹婇惃鍕槨閺嶈偐顔勬径缈犵秴閸ユ拝绱濇禍銈囩舶閼奉亞绮?LaneBarView 缂佺喍绔撮幒鎺斿閵?*/
@@ -409,11 +410,18 @@ public final class LaneBarOverlay {
                     int[] pos = clampPosition(BASE_SCALE * EtaConfig.laneScale);
                     tv.setX(pos[0]);
                     tv.setY(pos[1]);
-                    Log.w(TAG, "lane size=" + tv.getWidth() + "x" + tv.getHeight()
-                            + " vis=" + tv.getVisibility()
-                            + " x=" + tv.getX() + " y=" + tv.getY()
-                            + " scale=" + tv.getScaleX()
-                            + " hh=" + useHh);
+                    /* v272：只在尺寸/可见性/位置变化时打印，避免每秒轮询刷日志 */
+                    String sk = tv.getWidth() + "x" + tv.getHeight() + "|" + tv.getVisibility()
+                            + "|" + (int) tv.getX() + "|" + (int) tv.getY()
+                            + "|" + tv.getScaleX() + "|" + useHh;
+                    if (!sk.equals(lastSizeLog)) {
+                        lastSizeLog = sk;
+                        Log.w(TAG, "lane size=" + tv.getWidth() + "x" + tv.getHeight()
+                                + " vis=" + tv.getVisibility()
+                                + " x=" + tv.getX() + " y=" + tv.getY()
+                                + " scale=" + tv.getScaleX()
+                                + " hh=" + useHh);
+                    }
                 }
             } catch (Throwable ignore) {
             }

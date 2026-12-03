@@ -92,14 +92,35 @@ public final class GuideBridge {
                 int camType = intOf(call(d, "getCameraType"));
                 int extraSpeed = intOf(call(d, "getCameraExtraSpeed"));
                 int extraDist = intOf(call(d, "getCameraExtraDist"));
-                if (curSpeed != lastOvsSpeed || camDist != lastOvsCamDist) {
-                    lastOvsSpeed = curSpeed;
-                    lastOvsCamDist = camDist;
-                    DshLog.w("OvsData", "speed=" + curSpeed + " limit=" + limitedV
-                            + " camSpeed=" + camSpeed + " camDist=" + camDist
-                            + " camType=" + camType);
-                }
-            } catch (Throwable ignore) {
+                /* v272/v273：只记录有效且有变化的电子眼数据；无效/重复采样不打印 */
+                boolean valid = curSpeed >= 0;
+                if (!valid) {
+                    /* v274：无效采样最多 1 次/分钟，避免每秒刷屏 */
+                    long nowInv = android.os.SystemClock.elapsedRealtime();
+                    if (nowInv - lastOvsInvalidLogMs > 60000) {
+                        lastOvsInvalidLogMs = nowInv;
+                        DshLog.w("OvsData", "guide data invalid (skip, <=1/min)");
+                    }
+                } else {
+                    /* 电子眼不在范围内时 camState=0；出现/消失才变化 */
+                    int camState = (camDist > 0)
+                            ? (1 | ((camType & 0xff) << 1) | ((camSpeed > 0 ? 1 : 0) << 9)
+                               | ((limitedV > 0 ? 1 : 0) << 10))
+                            : 0;
+                    long nowOvs = android.os.SystemClock.elapsedRealtime();
+                    boolean camChanged = (camState != lastOvsCamState
+                            || Math.abs(curSpeed - lastOvsSpeed) >= 10
+                            || Math.abs(camSpeed - lastOvsCamSpeed) >= 10);
+                    if (camChanged || nowOvs - lastOvsLogMs > 20000) {
+                        lastOvsCamState = camState;
+                        lastOvsSpeed = curSpeed;
+                        lastOvsCamSpeed = camSpeed;
+                        lastOvsLogMs = nowOvs;
+                        DshLog.w("OvsData", "speed=" + curSpeed + " limit=" + limitedV
+                                + " camSpeed=" + camSpeed + " camDist=" + camDist
+                                + " camType=" + camType);
+                    }
+                }            } catch (Throwable ignore) {
             }            String sapaName = str(call(d, "getSapaName"));
             String sapaAuto = str(call(d, "getSapaDistAuto"));
             int sapaDist = intOf(call(d, "getSapaDist"));
@@ -127,6 +148,10 @@ public final class GuideBridge {
 
     private static volatile int lastOvsSpeed = -1;
     private static volatile int lastOvsCamDist = -1;
+    private static volatile int lastOvsCamSpeed = -1;
+    private static volatile int lastOvsCamState = -1;
+    private static volatile long lastOvsLogMs = 0L;
+    private static volatile long lastOvsInvalidLogMs = 0L;
 
     private static volatile String lastIconKey = "";
 

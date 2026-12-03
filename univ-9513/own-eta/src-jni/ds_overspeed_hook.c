@@ -148,22 +148,29 @@ static void ovsHookCamType(void *thiz, int type) {
 }
 
 /* 通用 int 参数钩子（kind=4 走 bool；kind=1 是 cameraType；其余 kind=5 仅记录/调试） */
+static volatile int g_ovsIntLast[OVS_TARGET_COUNT + 4];
+
 static void ovsIntHookCommon(void *thiz, int v, int idx) {
     OvsTarget *t = &g_ovsTargets[idx];
     if (t->kind == 4) {
         ovsBoolHookCommon(thiz, v, idx);
         return;
     }
-    ovsLog("%s arg=%d", t->name, v);
-    dshLogWrite("Ovs", "%s arg=%d", t->name, v);
-    if (t->kind == 1) {
-        int changed = (g_ovsCamType != v);
-        g_ovsCamType = v;
-        if (changed) {
-            ovsNotifyJava(1, v, 0);
+    /* v272：只在值变化时打日志/回调，避免高频轮询刷日志 */
+    int changed = (idx >= 0 && idx < (int) (sizeof(g_ovsIntLast) / sizeof(g_ovsIntLast[0])))
+                  ? (g_ovsIntLast[idx] != v) : 1;
+    if (changed) {
+        if (idx >= 0 && idx < (int) (sizeof(g_ovsIntLast) / sizeof(g_ovsIntLast[0]))) {
+            g_ovsIntLast[idx] = v;
         }
-    } else {
-        ovsNotifyJava(5, v, t->src);
+        ovsLog("%s arg=%d", t->name, v);
+        dshLogWrite("Ovs", "%s arg=%d", t->name, v);
+        if (t->kind == 1) {
+            g_ovsCamType = v;
+            ovsNotifyJava(1, v, 0);
+        } else {
+            ovsNotifyJava(5, v, t->src);
+        }
     }
     if (t->tramp != 0) {
         ((void (*)(void *, int)) t->tramp)(thiz, v);

@@ -200,8 +200,74 @@ static int dshLogInitOnce(void) {
     return ok;
 }
 
+/* ---- 高频重复日志抑制（v272）：相同 tag+内容 800ms 内只记一次；全局上限 300 行/秒 ---- */
+#define DSHLOG_TAG_SLOTS 32
+#define DSHLOG_DUP_WINDOW_MS 800
+static struct {
+    uint32_t hash;
+    long long lastMs;
+} g_dshDup[DSHLOG_TAG_SLOTS];
+static volatile long long g_dshDropped = 0;
+
+static long long dshNowMs(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long long) t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static uint32_t dshHash2(const char *a, const char *b) {
+    uint32_t h = 2166136261u;
+    for (; a && *a; a++) {
+        h ^= (uint8_t) *a;
+        h *= 16777619u;
+    }
+    h ^= (uint8_t) '|';
+    h *= 16777619u;
+    for (; b && *b; b++) {
+        h ^= (uint8_t) *b;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static int dshShouldEmit(const char *tag, const char *msg) {
+    long long now = dshNowMs();
+    uint32_t h = dshHash2(tag ? tag : "-", msg ? msg : "");
+    int slot = (int) (h % DSHLOG_TAG_SLOTS);
+    if (g_dshDup[slot].hash == h && (now - g_dshDup[slot].lastMs) < DSHLOG_DUP_WINDOW_MS) {
+        g_dshDropped++;
+        return 0;
+    }
+    g_dshDup[slot].hash = h;
+    g_dshDup[slot].lastMs = now;
+    return 1;
+}
+
+static int dshRateAllow(void) {
+    static long long secStart = 0;
+    static int secCount = 0;
+    long long now = dshNowMs();
+    if (now - secStart >= 1000) {
+        secStart = now;
+        secCount = 0;
+    }
+    if (++secCount > 300) {
+        g_dshDropped++;
+        return 0;
+    }
+    return 1;
+}
+
 void dshLogWrite(const char *tag, const char *fmt, ...) {
     if (!dshLogInitOnce()) {
+        return;
+    }
+    char msg[DSHLOG_LINE_MAX];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof(msg), fmt, ap);
+    va_end(ap);
+    if (!dshShouldEmit(tag, msg) || !dshRateAllow()) {
         return;
     }
     char line[DSHLOG_LINE_MAX];
@@ -215,10 +281,7 @@ void dshLogWrite(const char *tag, const char *fmt, ...) {
     if (off < 0 || off >= (int) sizeof(line)) {
         return;
     }
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(line + off, sizeof(line) - off - 2, fmt, ap);
-    va_end(ap);
+    snprintf(line + off, sizeof(line) - off - 2, "%s", msg);
     size_t len = strlen(line);
     if (len > sizeof(line) - 2) {
         len = sizeof(line) - 2;
@@ -240,7 +303,6 @@ void dshLogWrite(const char *tag, const char *fmt, ...) {
     g_dshRingLen += len;
     pthread_mutex_unlock(&g_dshLogMutex);
 }
-
 void dshLogWriteStr(const char *tag, const char *msg) {
     dshLogWrite(tag, "%s", msg ? msg : "");
 }
