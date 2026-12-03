@@ -1,0 +1,9 @@
+{
+    "_comment": "test1: enable the cluster TBT view (same change the previous session found)",
+    "UiConfigs": {
+        "UiConfigLargeGuideMode1": { "ViewTbtShowMode": 2 },
+        "UiConfigLargeGuideMode2": { "ViewTbtShowMode": 2 },
+        "UiConfigLargeCruiseMode1": { "ViewTbtShowMode": 2 },
+        "UiConfigLargeCruiseMode2": { "ViewTbtShowMode": 2 }
+    }
+}

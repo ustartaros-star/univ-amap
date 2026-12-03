@@ -1,0 +1,9 @@
+{
+    "_comment": "test2: full cluster UI elements enabled",
+    "UiConfigs": {
+        "UiConfigLargeGuideMode1": { "ViewTbtShowMode": 2, "IsEtaVisiable": 1, "IsCurrentRoadNameVisiable": 1, "IsLaneVisiable": 1 },
+        "UiConfigLargeGuideMode2": { "ViewTbtShowMode": 2, "IsEtaVisiable": 1, "IsCurrentRoadNameVisiable": 1, "IsLaneVisiable": 1 },
+        "UiConfigLargeCruiseMode1": { "ViewTbtShowMode": 2, "IsEtaVisiable": 1, "IsCurrentRoadNameVisiable": 1, "IsLaneVisiable": 1 },
+        "UiConfigLargeCruiseMode2": { "ViewTbtShowMode": 2, "IsEtaVisiable": 1, "IsCurrentRoadNameVisiable": 1, "IsLaneVisiable": 1 }
+    }
+}

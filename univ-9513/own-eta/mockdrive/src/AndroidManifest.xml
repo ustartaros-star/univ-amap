@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.mockdrive">
+
+    <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:allowBackup="false"
+        android:label="模拟行驶">
+
+        <activity
+            android:name="com.mockdrive.MainActivity"
+            android:exported="true"
+            android:label="模拟行驶">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name="com.mockdrive.DriveService"
+            android:exported="false" />
+
+        <receiver
+            android:name="com.mockdrive.StartReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.mockdrive.START"/>
+                <action android:name="com.mockdrive.STOP"/>
+                <action android:name="com.mockdrive.CONFIG"/>
+            </intent-filter>
+        </receiver>
+
+    </application>
+</manifest>

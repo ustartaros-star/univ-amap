@@ -1,0 +1,909 @@
+package com.dsheta;
+
+import android.content.Context;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.display.DisplayManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.Display;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+
+/**
+ * 閸擃垰鐫嗛妴宀冩簠闁挻瀵氬鏇熸蒋閵嗗秵鍋撳ù顔肩湴閵? *
+ * 閻╁瓨甯寸€圭偘绶ラ崠鏍彯瀵拌渹瀵岀仦蹇曟暏閻ㄥ嫬甯悽鐔绘簠闁捇娼伴弶?View閿涘牊璐╁ǎ鍡欒 hh閿涘瞼鎴烽幍?nk/ge閿涘绱? * 閸ョ姵顒濈粻顓炪仈閵嗕焦甯归懡鎰簠闁捇鐝禍顔衡偓浣稿瀻閹佃鐗卞蹇庣瑢娑撹鐫嗙€瑰苯鍙忔稉鈧懛杈剧幢
+ * 娴ｅ秶鐤?/ 缂傗晜鏂?/ 闁繑妲戞惔?/ 閼冲本娅欓懝鑼暠閺堫剚膩閸ф甯堕崚璁圭礄鐠嬪啫寮?App 閸欘垱鏁奸敍宀€鐝涢崡宕囨晸閺佸牆鑻熼幐浣风畽閸栨牭绱氶妴? *
+ * 閺佺増宓侀弶銉︾爱閿涙ndroidWidgetNavi.onShowNaviLaneInfo / AndroidWidgetCruise.onShowCruiseLaneInfo
+ * 閻?smali 閹稿倿鎸?-> LaneBridge -> 鏉╂瑩鍣烽妴? */
+public final class LaneBarOverlay {
+
+    private static final String TAG = "DshEta";
+
+    /* ===== 主屏车道指引硬信号（native 钩子，见 ds_lane_main_hook.c） ===== */
+    private static volatile int nativeNaviVis = -1;
+    private static volatile int nativeCruiseVis = -1;
+
+    /** native 回调（可能在渲染线程）：主屏车道指引可见性。 */
+    static void onMainLaneVisible(boolean navi, boolean vis) {
+        final int v = vis ? 1 : 0;
+        if (navi) {
+            if (nativeNaviVis == v) {
+                return;
+            }
+            nativeNaviVis = v;
+        } else {
+            if (nativeCruiseVis == v) {
+                return;
+            }
+            nativeCruiseVis = v;
+        }
+        Log.w(TAG, "lane native signal navi=" + navi + " vis=" + v);
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                MAIN.removeCallbacks(HIDE_DEBOUNCE);
+                if (v == 0) {
+                    /* 隐藏延迟 180ms：抵挡 高德 车道数据刷新时的瞬时 0/1 抖动 */
+                    MAIN.postDelayed(HIDE_DEBOUNCE, 180L);
+                } else {
+                    showBar();
+                }
+            }
+        });
+    }
+
+    private static final Runnable HIDE_DEBOUNCE = new Runnable() {
+        @Override
+        public void run() {
+            hideView();
+        }
+    };
+
+    /** native 回调：主屏 Show 事件（车道内容可能已更新）。 */
+    static void onMainLaneShowEvent(boolean navi) {
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                if (nativeVis(lastNavi) == 0) {
+                    return;
+                }
+                showBar();
+            }
+        });
+    }
+
+    private static int nativeVis(boolean navi) {
+        return navi ? nativeNaviVis : nativeCruiseVis;
+    }
+
+    /** 主屏仍在显示车道指引时，把已构建好的车道条重新显示出来。 */
+    private static void showBar() {
+        try {
+            if (!EtaConfig.laneShow) {
+                return;
+            }
+            if (lastFront == null || lastFront.length == 0) {
+                Log.w(TAG, "lane native show but no content yet");
+                return;
+            }
+            if (!ensureAttached()) {
+                return;
+            }
+            if (useHh) {
+                if (laneView != null) {
+                    laneView.setVisibility(View.VISIBLE);
+                }
+                if (barView != null) {
+                    barView.setVisibility(View.GONE);
+                }
+            } else {
+                if (barView != null) {
+                    barView.setVisibility(View.VISIBLE);
+                }
+                if (laneView != null) {
+                    laneView.setVisibility(View.GONE);
+                }
+            }
+            applyStyle();
+        } catch (Throwable t) {
+            Log.w(TAG, "lane showBar failed", t);
+        }
+    }
+
+    /** 鏉烇箓浜鹃弫鐗堝祦閸嬫粍顒涢崥搴ｆ畱閸忔粌绨抽梾鎰閺冨爼妫块敍鍫ョ彯瀵板嘲褰ч崷銊ュ綁閸栨牗妞傞崶鐐剁殶閿涘奔绗夐懗钘夈亰閻叏绱氶妴?*/
+    private static final int HIDE_MS = 30000;
+    /** 100% 閺冨墎娴夌€?hh 閸樼喎顫愬〒鍙夌厠鐏忓搫顕惃鍕秺娑撯偓缁粯鏆熼敍灞煎▏閸擃垰鐫嗘潪锕備壕閺夆€茬瑢娑撹鐫嗙憴鍡氼潕鐏忓搫顕稉鈧懛娣偓?*/
+    private static final float BASE_SCALE = 0.66f;
+    /** 娴狀亣銆冮崣顖滄暏閸栧搫鐓欓敍姘俺闁?110px 鐞氼偉婧呴張娲偘閺夊潡浼勯幐鈽呯礄娑撳骸鍙剧€瑰啫宕遍悧鍥︾閼疯揪绱氶妴?*/
+    private static final int USABLE_W = 1920;
+    private static final int USABLE_H = 610;
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static volatile long lastUpdateAt = 0L;
+
+    private static WindowManager wm;
+    private static FrameLayout root;
+    private static View laneView;
+    private static LaneBarView barView;
+    /** 巡航态直接用 hh 原面板（等同复制主屏车道条）；导航态用自绘。 */
+    private static boolean useHh;
+    private static View bgContainer;
+    private static Display display;
+
+    private static Method updateMethod;
+    private static Method containerMethod;
+    private static Method useInNaviMethod;
+    private static boolean createFailed;
+    private static boolean lastNeed;
+    private static int[] lastBack, lastFront, lastExt;
+    private static boolean[] lastRec;
+    private static boolean lastNavi;
+    private static String lastCoKey = "";
+
+    private static boolean sameLane(int[] back, int[] front, int[] ext,
+                                    boolean[] rec, boolean navi) {
+        return navi == lastNavi
+                && java.util.Arrays.equals(lastFront, front)
+                && java.util.Arrays.equals(lastBack, back)
+                && java.util.Arrays.equals(lastExt, ext)
+                && java.util.Arrays.equals(lastRec, rec);
+    }
+
+    /* 鐠嬪啳鐦敍姘繁閸?isNavi 閸欏倹鏆熼敍?1=閻劌娲栫拫鍐ㄢ偓纭风礉0/1=瀵搫鍩楅敍澶涚礉閻劋绨В鏂款嚠鏉烇箓浜鹃弶锟犲帳閼?*/
+    private static volatile int naviOverride = -1;
+
+    static void setNaviOverride(int v) {
+        naviOverride = v;
+        lastNavi = !lastNavi;   /* 鐟欙箑褰傛稉鈧▎锟犲櫢缂?*/
+        lastNeed = !lastNeed;
+    }
+
+    /** 娑撹鐫嗛垾婊€绗夊楦款唴鏉烇箓浜鹃垾婵囨Ц濞ｈ精鎽戦敍宀冣偓?hh 鐟欏棗娴橀柌宀冪箹缁槒婧呴柆鎾存Ц閸楀﹪鈧繑妲戦惂鏂ょ礄濞村懓鎽戠憴鍌涘妳閿涘绱?     *  閸氬奔绔存稉顏囨簠闁挻鐗哥€涙劙鍣烽崣顖濆厴閸氬本妞傞張澶嗏偓婊勫腹閼芥劖鏌熼崥?娴滎喚娅?閳ユ繂鎷伴垾婊€绗夊楦款唴閺傜懓鎮?閸楀﹪鈧繑妲?閳ユ繐绱?     *  閹碘偓娴犮儲瀵滄担宥呮禈闁劕鍎氱槐鐘差槱閻炲棴绱版禍顔煎剼缁辩姳绻氶悾娆戞閼硅绱濋崡濠団偓蹇旀閸嶅繒绀岄弨瑙勫灇娑撹鐫嗛崥灞绢儥濞ｈ精鎽戦妴?*/
+    private static void recolorLaneArrows() {
+        long t0 = SystemClock.elapsedRealtime();
+        try {
+            if (!(bgContainer instanceof android.view.ViewGroup)) {
+                return;
+            }
+            android.view.ViewGroup g = (android.view.ViewGroup) bgContainer;
+            int total = g.getChildCount();
+            android.widget.ImageView[] ivs = new android.widget.ImageView[total];
+            android.graphics.Bitmap[] bmps = new android.graphics.Bitmap[total];
+            int maxH = 0;
+            for (int i = 0; i < total; i++) {
+                android.view.View ch = g.getChildAt(i);
+                if (!(ch instanceof android.widget.ImageView)) {
+                    continue;
+                }
+                android.graphics.drawable.Drawable d =
+                        ((android.widget.ImageView) ch).getDrawable();
+                if (!(d instanceof android.graphics.drawable.BitmapDrawable)) {
+                    continue;
+                }
+                android.graphics.Bitmap b =
+                        ((android.graphics.drawable.BitmapDrawable) d).getBitmap();
+                if (b == null) {
+                    continue;
+                }
+                ivs[i] = (android.widget.ImageView) ch;
+                bmps[i] = b;
+                if (b.getHeight() > maxH) {
+                    maxH = b.getHeight();
+                }
+            }
+            if (maxH <= 0) {
+                return;
+            }
+            StringBuilder dbg = new StringBuilder();
+            for (int i = 0; i < total; i++) {
+                if (ivs[i] == null) {
+                    continue;
+                }
+                android.graphics.Bitmap src = bmps[i];
+                android.graphics.Bitmap work = src;
+                int origH = src.getHeight();
+                /* 娑撹鐫嗛幍鈧張澶庢簠闁挻鐗告妯哄娑撯偓閼疯揪绱県h 鐎靛厜鈧粎娲跨悰?閸欏疇娴嗛垾婵婄箹缁夊秵澧跨仦鏇熺壐娴兼氨鏁惧妤€浜哥亸蹇ョ礉
+                   鏉╂瑩鍣烽幎濠冩閺勬儳浜哥亸蹇曟畱娴ｅ秴娴樼粵澶嬬槷閺€鎯с亣閸掓壆绮烘稉鈧妯哄閵?*/
+                if (origH > 0 && origH < maxH * 0.92f) {
+                    int nw = Math.max(1,
+                            Math.round(src.getWidth() * (maxH / (float) origH)));
+                    work = android.graphics.Bitmap.createScaledBitmap(src, nw, maxH, true);
+                }
+                android.graphics.Bitmap out = work.copy(
+                        android.graphics.Bitmap.Config.ARGB_8888, true);
+                if (out == null) {
+                    continue;
+                }
+                out.setDensity(work.getDensity());
+                int w = out.getWidth();
+                int h = out.getHeight();
+                int[] px = new int[w * h];
+                out.getPixels(px, 0, w, 0, 0, w, h);
+                int dimmed = 0;
+                boolean[] bright = new boolean[px.length];
+                for (int k = 0; k < px.length; k++) {
+                    bright[k] = ((px[k] >>> 24) & 0xFF) >= 200;
+                }
+                for (int k = 0; k < px.length; k++) {
+                    int p = px[k];
+                    int a = (p >>> 24) & 0xFF;
+                    if (a <= 8) {
+                        continue;
+                    }
+                    if (a >= 160) {
+                        px[k] = 0xFFFFFFFF;
+                        continue;
+                    }
+                    int x = k % w;
+                    int y = k / w;
+                    boolean nearBright = false;
+                    for (int dy = -1; dy <= 1 && !nearBright; dy++) {
+                        for (int dx = -1; dx <= 1; dx++) {
+                            int nx = x + dx;
+                            int ny = y + dy;
+                            if (nx < 0 || ny < 0 || nx >= w || ny >= h) {
+                                continue;
+                            }
+                            if (bright[ny * w + nx]) {
+                                nearBright = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (nearBright) {
+                        /* 白色箭头的抗锯齿边：保留白色，不要变深蓝（否则箭头一圈黑边） */
+                        px[k] = (Math.min(255, a * 3) << 24) | 0x00FFFFFF;
+                    } else {
+                        px[k] = 0xFF1B3E7A;
+                        dimmed++;
+                    }
+                }
+                out.setPixels(px, 0, w, 0, 0, w, h);
+                ivs[i].setImageBitmap(out);
+                dbg.append(i).append('/').append(w).append('x').append(h)
+                        .append(" d").append(dimmed).append(" o0")
+                        .append(origH != h ? "*" + h : "").append(' ');
+            }
+            long cost = SystemClock.elapsedRealtime() - t0;
+            String key = total + "/" + maxH + "/" + dbg;
+            if (!key.equals(lastRecolorLog) || cost > 40) {
+                lastRecolorLog = key;
+                Log.w(TAG, "lane recolor " + cost + "ms maxH=" + maxH + " " + dbg);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "lane recolor failed", t);
+        }
+    }
+
+    private static String lastRecolorLog = "";
+
+    /** 閸?hh 閻㈢喐鍨氶獮璺哄嚒娑撳﹨澹婇惃鍕槨閺嶈偐顔勬径缈犵秴閸ユ拝绱濇禍銈囩舶閼奉亞绮?LaneBarView 缂佺喍绔撮幒鎺斿閵?*/
+    private static java.util.List<android.graphics.Bitmap> collectLaneSprites() {
+        java.util.List<android.graphics.Bitmap> list = new java.util.ArrayList<>();
+        try {
+            if (!(bgContainer instanceof android.view.ViewGroup)) {
+                return list;
+            }
+            android.view.ViewGroup g = (android.view.ViewGroup) bgContainer;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                android.view.View ch = g.getChildAt(i);
+                if (!(ch instanceof android.widget.ImageView)) {
+                    continue;
+                }
+                android.graphics.drawable.Drawable d =
+                        ((android.widget.ImageView) ch).getDrawable();
+                if (!(d instanceof android.graphics.drawable.BitmapDrawable)) {
+                    continue;
+                }
+                android.graphics.Bitmap b =
+                        ((android.graphics.drawable.BitmapDrawable) d).getBitmap();
+                if (b != null && !b.isRecycled()) {
+                    list.add(b);
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "lane collect sprites failed", t);
+        }
+        return list;
+    }
+
+    private static int averageOpaqueColor(android.graphics.Bitmap bmp) {
+        try {
+            int w = bmp.getWidth();
+            int h = bmp.getHeight();
+            if (w <= 0 || h <= 0) {
+                return 0xFFFFFFFF;
+            }
+            int stepX = Math.max(1, w / 24);
+            int stepY = Math.max(1, h / 24);
+            long r = 0, g = 0, b = 0;
+            int n = 0;
+            for (int y = 0; y < h; y += stepY) {
+                for (int x = 0; x < w; x += stepX) {
+                    int p = bmp.getPixel(x, y);
+                    int a = (p >>> 24) & 0xFF;
+                    if (a < 64) {
+                        continue;
+                    }
+                    r += (p >> 16) & 0xFF;
+                    g += (p >> 8) & 0xFF;
+                    b += p & 0xFF;
+                    n++;
+                }
+            }
+            if (n == 0) {
+                return 0x00FFFFFF;
+            }
+            return (int) (((r / n) << 16) | ((g / n) << 8) | (b / n));
+        } catch (Throwable t) {
+            return 0xFFFFFFFF;
+        }
+    }
+
+    /** 娴ｅ秴娴橀棃鐐衡偓蹇旀閸嶅繒绀岄惃鍕挬閸у洣绗夐柅蹇旀鎼达讣绱?~255閿涘绱濋悽銊ょ艾閸栧搫鍨庨垾婊勫腹閼?鐎圭偛绺鹃惂?閳ユ繀绗岄垾婊€绗夊楦款唴(閸楀﹪鈧繑妲戦惂?閳ユ縿鈧?*/
+    private static int averageAlpha(android.graphics.Bitmap bmp) {
+        try {
+            int w = bmp.getWidth();
+            int h = bmp.getHeight();
+            if (w <= 0 || h <= 0) {
+                return 255;
+            }
+            int stepX = Math.max(1, w / 24);
+            int stepY = Math.max(1, h / 24);
+            long sum = 0;
+            int n = 0;
+            for (int y = 0; y < h; y += stepY) {
+                for (int x = 0; x < w; x += stepX) {
+                    int p = bmp.getPixel(x, y);
+                    int a = (p >>> 24) & 0xFF;
+                    if (a < 8) {
+                        continue;
+                    }
+                    sum += a;
+                    n++;
+                }
+            }
+            return n == 0 ? 0 : (int) (sum / n);
+        } catch (Throwable t) {
+            return 255;
+        }
+    }
+    /** 鐠囪瀵岀仦蹇氭簠闁挻娼担璺ㄦ暏閻ㄥ嫰娼ら幀浣规殶缂佸嫸绱癱o.g(back) / co.h(front) / co.i(ext) / co.j(recommend)閵?*/
+    private static Object[] readCoArrays() {
+        try {
+            Class<?> c = Class.forName("co");
+            int[] g = (int[]) c.getField("g").get(null);
+            int[] h = (int[]) c.getField("h").get(null);
+            int[] i = (int[]) c.getField("i").get(null);
+            boolean[] j = (boolean[]) c.getField("j").get(null);
+            if (h != null && h.length > 0) {
+                return new Object[]{g, h, i, j};
+            }
+        } catch (Throwable ignore) {
+        }
+        return null;
+    }
+
+    private static final Runnable HIDE_TASK = new Runnable() {
+        @Override
+        public void run() {
+            hideView();
+        }
+    };
+
+    private static final Runnable SIZE_LOG = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                View tv = useHh ? laneView : barView;
+                if (tv != null) {
+                    int[] pos = clampPosition(BASE_SCALE * EtaConfig.laneScale);
+                    tv.setX(pos[0]);
+                    tv.setY(pos[1]);
+                    Log.w(TAG, "lane size=" + tv.getWidth() + "x" + tv.getHeight()
+                            + " vis=" + tv.getVisibility()
+                            + " x=" + tv.getX() + " y=" + tv.getY()
+                            + " scale=" + tv.getScaleX()
+                            + " hh=" + useHh);
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+    };
+
+    private LaneBarOverlay() {
+    }
+
+    /** 閺€璺哄煂閳ユ粎婀″锝夋閽樺繆鈧繀淇婇崣鍑ょ礄hide scene=0閿涘鎮楀鎯扮箿 2.5s 闂呮劘妫岄敍娑欐埂闂傜瀚㈤張澶嬫煀閻ㄥ嫯婧呴柆鎾存殶閹诡喖鍨崣鏍ㄧХ閵?*/
+    static void onHideSignal() {
+        MAIN.removeCallbacks(HIDE_SOON);
+        MAIN.postDelayed(HIDE_SOON, 2500L);
+    }
+
+    /** 巡航隐藏回调：延迟 3s 再隐藏，期间有新的车道数据就取消（防抖动/防残留）。 */
+    static void onCruiseHideSignal() {
+        MAIN.removeCallbacks(HIDE_SOON);
+        MAIN.postDelayed(HIDE_SOON, 3000L);
+    }
+
+    private static final Runnable HIDE_SOON = new Runnable() {
+        @Override
+        public void run() {
+            if (nativeVis(lastNavi) == 1) {
+                Log.w(TAG, "lane hide skipped (native visible)");
+                return;
+            }
+            hideView();
+        }
+    };
+
+    /** 鏉烇箓浜鹃弫鐗堝祦閺囧瓨鏌婇敍鍫滃瘜缁捐法鈻奸敍澶堚偓?*/
+    static void update(int[] back, int[] front, int[] ext, boolean[] rec, boolean navi) {
+        try {
+            MAIN.removeCallbacks(HIDE_SOON);
+            int hard = nativeVis(navi);
+            if (hard == 0) {
+                Log.w(TAG, "lane update ignored (native hidden) navi=" + navi);
+                hideView();
+                return;
+            }
+            if (!EtaConfig.laneShow) {
+                hideView();
+                return;
+            }
+            /* 娑撹鐫嗘潪锕備壕閺夛紕鏁ら惃鍕Ц co.g/h/i/j閿涘牏鏁?ob.l(LaneInfo) 閸愭瑥鍙嗛敍澶涚礉閸忔湹鑵?j 閺勵垪鈧粍甯归懡鎰簠闁挴鈧繃鏆熺紒鍕剁幢
+               閹存垳婊戦崥鍕礀鐠嬪啯瀣侀崚鎵畱 LaneInfo 閸嬭泛褰?recommend=null閿涘奔绱扮€佃壈鍤ч崗銊╁劥閻㈢粯鍨氶幒銊ㄥ礃閼硅绱欓惂鍊熷閿涘鈧?               娴兼ê鍘涚拠?co 閻ㄥ嫰娼ら幀浣规殶缂佸嫸绱濇穱婵婄槈娑撳簼瀵岀仦蹇庣閼锋番鈧?*/
+            Object[] co = readCoArrays();
+            if (co != null) {
+                if (co[0] != null) {
+                    back = (int[]) co[0];
+                }
+                if (co[1] != null) {
+                    front = (int[]) co[1];
+                }
+                if (co[2] != null) {
+                    ext = (int[]) co[2];
+                }
+                if (co[3] != null) {
+                    rec = (boolean[]) co[3];
+                }
+                String ck = java.util.Arrays.toString(front) + "/"
+                        + java.util.Arrays.toString(rec);
+                if (!ck.equals(lastCoKey)) {
+                    lastCoKey = ck;
+                    Log.w(TAG, "lane co used front=" + java.util.Arrays.toString(front)
+                            + " rec=" + java.util.Arrays.toString(rec));
+                }
+            }
+            if (front == null || front.length == 0) {
+                Log.w(TAG, "lane hide: front empty navi=" + navi);
+                hideOrDefer(navi);
+                return;
+            }
+            lastUpdateAt = System.currentTimeMillis();
+            if (!ensureAttached()) {
+                return;
+            }
+            if (laneView == null || updateMethod == null) {
+                return;
+            }
+            /* 鏉烇箓浜鹃弫鐗堝祦濞屸€冲綁閸栨牗妞傞崣顏冪箽閹镐礁褰茬憴渚婄礉娑撳秹鍣告径宥堢殶閻?t()閿涘澅() 娴兼岸鍣稿鍝勭摍 View閿涘矂鐝０鎴ｇ殶閻劋绱伴幏鏍ㄥ弮鏉烇附婧€閿?*/
+            if (barView != null && barView.getVisibility() == View.VISIBLE
+                    && sameLane(back, front, ext, rec, navi)) {
+                return;
+            }
+            lastBack = back == null ? null : back.clone();
+            lastFront = front == null ? null : front.clone();
+            lastExt = ext == null ? null : ext.clone();
+            lastRec = rec == null ? null : rec.clone();
+            lastNavi = navi;
+            int n = front.length;
+            int[] back2 = padInt(back, n);
+            int[] ext2 = padInt(ext, n);
+            boolean[] rec2 = padBool(rec, n);
+            if (useInNaviMethod != null) {
+                useInNaviMethod.invoke(laneView, navi);
+            }
+            Object ret = updateMethod.invoke(laneView,
+                    back2, front, ext2, rec2, 360, 360,
+                    naviOverride >= 0 ? naviOverride == 1 : navi);
+            boolean need = ret instanceof Boolean && (Boolean) ret;
+            if (need != lastNeed) {
+                lastNeed = need;
+                Log.w(TAG, "lane panel need=" + need + " front=" + java.util.Arrays.toString(front)
+                        + " rec=" + (rec2 == null ? "null" : java.util.Arrays.toString(rec2))
+                        + " size=" + laneView.getWidth() + "x" + laneView.getHeight());
+            }
+            if (need) {
+                if (!navi) {
+                    /* 巡航态：直接把主屏的 hh 面板显示到副屏（位置/缩放/透明度沿用配置） */
+                    useHh = true;
+                    if (barView != null) {
+                        barView.setVisibility(View.GONE);
+                    }
+                    laneView.setVisibility(View.VISIBLE);
+                    applyBackground();
+                } else {
+                    /* 导航态：用自绘车道条 */
+                    useHh = false;
+                    recolorLaneArrows();
+                    java.util.List<android.graphics.Bitmap> sprites = collectLaneSprites();
+                    if (sprites.isEmpty()) {
+                        hideView();
+                        return;
+                    }
+                    laneView.setVisibility(View.GONE);
+                    laneView.measure(
+                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                    int bw = laneView.getMeasuredWidth();
+                    int bh = laneView.getMeasuredHeight();
+                    if (bw <= 0 || bh <= 0) {
+                        bw = 360;
+                        bh = 115;
+                    }
+                    if (barView != null) {
+                        barView.setBgColor(EtaConfig.laneBg != 0 ? EtaConfig.laneBg : 0xFF1E63D8);
+                        barView.setLanes(sprites, bw, bh);
+                        barView.setVisibility(View.VISIBLE);
+                    }
+                }
+            }
+            if (!need) {
+                Log.w(TAG, "lane hide: need=false front=" + java.util.Arrays.toString(front)
+                        + " navi=" + navi);
+                hideOrDefer(navi);
+                return;
+            }
+            applyStyle();
+            startMainWatch();
+            if (barView != null) {
+                barView.requestLayout();
+            }
+            if (root != null) {
+                root.requestLayout();
+            }
+            MAIN.removeCallbacks(SIZE_LOG);
+            MAIN.postDelayed(SIZE_LOG, 800L);
+            /* 娑撳秴浠涚€规碍妞傞梾鎰閿涙艾褰х憰浣峰瘜鐏炲繗绻曢張澶庢簠闁挻瀵氬鏇礄閺佺増宓侀崷銊︽纯閺傚府绱氶敍灞藉鐏炲繐姘ㄦ稉鈧惄瀛樻▔缁€鐚寸幢
+               闂呮劘妫岄崣顏嗘暠 缁岄缚婧呴柆鎾存殶閹?/ 闁偓閸戝搫顕遍懜?/ 閻劍鍩涢崗鎶芥４瀵偓閸?鐟欙箑褰傞妴?*/
+        } catch (Throwable t) {
+            Log.w(TAG, "lane update failed", t);
+        }
+    }
+
+    /** 鐎佃壈鍩呯紒鎾存将 / 闂呮劘妫岄崶鐐剁殶閵?*/
+    static void clear() {
+        Log.w(TAG, "lane clear");
+        MAIN.removeCallbacks(HIDE_TASK);
+        if (nativeVis(lastNavi) == 1) {
+            /* 硬信号仍显示：内容回调里的“清空”只是瞬时抖动，不要跟着消失 */
+            Log.w(TAG, "lane clear skipped (native visible)");
+            return;
+        }
+        hideView();
+    }
+
+    /**
+     * 妤傛ê鐥夐崢鐔烘晸 onHide 閸ョ偠鐨熼敍姘剁彯瀵板嘲婀€佃壈鍩呮稉顓濈窗閸涖劍婀￠幀?show/hide閿?     * 娑撳秷鍏橀崷?hide 閺冨墎鐝涢崡鎶芥閽樺骏绱欓崥锕€鍨潪锕備壕閺夆€冲涧闂傤亙绔存稉銈囶潡閿涘鈧?     * 閸欘亝婀佺捄婵囨付閸氬簼绔村▎鈩冩殶閹诡喛绉存潻?1.2s 閹靛秶婀″锝夋閽樺繈鈧?     */
+    static void hideIfStale() {
+        MAIN.removeCallbacks(STALE_TASK);
+        MAIN.postDelayed(STALE_TASK, 2500L);
+    }
+
+    private static final Runnable STALE_TASK = new Runnable() {
+        @Override
+        public void run() {
+            if (System.currentTimeMillis() - lastUpdateAt > 2500L) {
+                Log.w(TAG, "lane hide: stale (>2.5s no data)");
+                hideView();
+            }
+        }
+    };
+
+    /** 鐠嬪啫寮惔鏃傛暏閸氬函绱版担宥囩枂/缂傗晜鏂?闁繑妲戞惔?閼冲本娅欓懝?瀵偓閸忓磭鐝涢崡宕囨晸閺佸牄鈧?*/
+    static void applyConfig() {
+        try {
+            if (!EtaConfig.laneShow) {
+                hideView();
+                return;
+            }
+            if (laneView == null) {
+                return;
+            }
+            applyStyle();
+        } catch (Throwable t) {
+            Log.w(TAG, "lane applyConfig failed", t);
+        }
+    }
+
+
+    /** 巡航（navi=false）里高德会周期性给空/need=false，不能立刻隐藏；延迟 8s 再看。 */
+    private static void hideOrDefer(boolean navi) {
+        int hard = nativeVis(navi);
+        if (hard == 1) {
+            Log.w(TAG, "lane keep visible (native) navi=" + navi);
+            return;
+        }
+        if (hard == 0) {
+            hideView();
+            return;
+        }
+        if (!navi) {
+            MAIN.removeCallbacks(HIDE_SOON);
+            MAIN.postDelayed(HIDE_SOON, 8000L);
+            return;
+        }
+        hideView();
+    }
+
+    /** 每 500ms 检查主屏车道条是否还可见；主屏隐藏就跟着隐藏（硬信号）。 */
+    private static final Runnable MAIN_WATCH = new Runnable() {
+        @Override
+        public void run() {
+            /* 只用主屏可见性判断巡航；导航态的 hh 实例不一定是主屏显示的那个，不能用它隐藏 */
+            int h = nativeVis(lastNavi);
+            if (h >= 0) {
+                if (h == 0) {
+                    hideView();
+                } else {
+                    showBar();
+                }
+                MAIN.postDelayed(this, 500L);
+                return;
+            }
+            if (!lastNavi && !MainLaneRef.visible()) {
+                hideView();
+                return;
+            }
+            MAIN.postDelayed(this, 500L);
+        }
+    };
+
+    private static void startMainWatch() {
+        MAIN.removeCallbacks(MAIN_WATCH);
+        MAIN.postDelayed(MAIN_WATCH, 500L);
+    }
+
+    private static void hideView() {
+        try {
+            if (barView != null && barView.getVisibility() != View.GONE) {
+                barView.setVisibility(View.GONE);
+            }
+            if (laneView != null && laneView.getVisibility() != View.GONE) {
+                laneView.setVisibility(View.GONE);
+            }
+        } catch (Throwable ignore) {
+        }
+    }
+
+    private static void applyStyle() {
+        View target = useHh ? laneView : (barView != null ? barView : laneView);
+        if (target == null) {
+            return;
+        }
+        try {
+            float k = BASE_SCALE * EtaConfig.laneScale;
+            int[] pos = clampPosition(k);
+            target.setX(pos[0]);
+            target.setY(pos[1]);
+            target.setPivotX(0f);
+            target.setPivotY(0f);
+            target.setScaleX(k);
+            target.setScaleY(k);
+            target.setAlpha(EtaConfig.laneAlpha / 255f);
+            if (barView != null) {
+                barView.setBgColor(EtaConfig.laneBg != 0 ? EtaConfig.laneBg : 0xFF1E63D8);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "lane applyStyle failed", t);
+        }
+    }
+
+    /**
+     * 閹跺﹨婧呴柆鎾存蒋闁藉啿鍩楅崷?1920鑴?10 閸欘垳鏁ら崠鍝勭厵閸愬拑绱欓崣顏勫閸濆秵妯夌粈杞扮秴缂冾噯绱濇稉宥呮礀閸愭瑩鍘ょ純顕嗙礆閿?     * 閻劍鍩涢幎?X/Y 鐠佹儳鍩岀仦蹇撶婢舵牗妞傞敍宀冨殰閸斻劏鍒涙潏鐧哥礉娣囨繆鐦夋慨瀣矒閸欘垵顫嗛妴?     */
+    private static int[] clampPosition(float scale) {
+        View target = useHh ? laneView : (barView != null ? barView : laneView);
+        int w = target != null ? target.getWidth() : 0;
+        int h = target != null ? target.getHeight() : 0;
+        int maxX = Math.max(0, USABLE_W - Math.round(w * scale));
+        int maxY = Math.max(0, USABLE_H - Math.round(h * scale));
+        int nx = EtaConfig.laneX < 0 ? 0 : (EtaConfig.laneX > maxX ? maxX : EtaConfig.laneX);
+        int ny = EtaConfig.laneY < 0 ? 0 : (EtaConfig.laneY > maxY ? maxY : EtaConfig.laneY);
+        if (nx != EtaConfig.laneX || ny != EtaConfig.laneY) {
+            if (lastClampedX != nx || lastClampedY != ny) {
+                lastClampedX = nx;
+                lastClampedY = ny;
+                Log.w(TAG, "lane clamped: cfg(" + EtaConfig.laneX + "," + EtaConfig.laneY
+                        + ") size(" + w + "x" + h + "*" + scale + ") -> (" + nx + "," + ny
+                        + ") max(" + maxX + "," + maxY + ")");
+            }
+        }
+        return new int[]{nx, ny};
+    }
+
+    private static int lastClampedX = -1;
+    private static int lastClampedY = -1;
+
+    private static void applyBackground() {
+        try {
+            if (bgContainer == null) {
+                return;
+            }
+            if (EtaConfig.laneBg == 0) {
+                /* 閹垹顦叉妯虹棄閸樼喓鏁撻拑婵嗙俺 9-patch */
+                if (nativeBg != null) {
+                    bgContainer.setBackground(nativeBg);
+                }
+                return;
+            }
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(EtaConfig.laneBg);
+            g.setCornerRadius(dp(10));
+            bgContainer.setBackground(g);
+        } catch (Throwable t) {
+            Log.w(TAG, "lane applyBackground failed", t);
+        }
+    }
+
+    private static android.graphics.drawable.Drawable nativeBg;
+
+    private static int[] padInt(int[] src, int n) {
+        if (src != null && src.length >= n) {
+            return src;
+        }
+        int[] out = new int[n];
+        if (src != null) {
+            System.arraycopy(src, 0, out, 0, src.length);
+        }
+        return out;
+    }
+
+    private static boolean[] padBool(boolean[] src, int n) {
+        if (src != null && src.length >= n) {
+            return src;
+        }
+        boolean[] out = new boolean[n];
+        if (src != null) {
+            System.arraycopy(src, 0, out, 0, src.length);
+        }
+        return out;
+    }
+
+    private static int dp(int v) {
+        /* v263：基准参考缩放（1920x720@280dpi），不跟随系统 dpi */
+        return RefScale.pxInt(v);
+    }
+
+    /**
+     * 鐎靛棗瀹崇悰銉ヤ缉閿涙h 鐟欏棗娴橀弰顖滄暏閸擃垰鐫?display context 閸掓稑缂撻惃鍕剁礄閺堫剛骞嗘晶?280dpi閿涘绱?     * 閼板奔瀵岀仦蹇氭簠闁挻娼弰?190dpi 娑撳瑕嗛弻鎾舵畱閿涘瞼娲块幒?100% 娴兼艾銇?1.47 閸婂秲鈧?     * 鏉╂瑩鍣烽幐?鎼存梻鏁ょ€靛棗瀹?/ 閸擃垰鐫嗙€靛棗瀹?瑜版帊绔撮敍灞煎▏ 100% 閺冩湹绗屾稉璇茬潌鐟欏棜顫庢径褍鐨稉鈧懛娣偓?     */
+    private static float baseScale() {
+        /* v263：以 1920x720@280dpi 为基准，把 display context 按自身 density 渲染的视图缩放回基准观感 */
+        try {
+            return RefScale.scaleForContext(laneView.getContext());
+        } catch (Throwable ignore) {
+        }
+        return 1f;
+    }
+
+    private static boolean ensureAttached() {
+        if (laneView != null && root != null && wm != null) {
+            return true;
+        }
+        if (createFailed) {
+            return false;
+        }
+        try {
+            Context appCtx = GuideBridge.appCtx;
+            if (appCtx == null) {
+                return false;
+            }
+            Display d = pickDisplay(appCtx);
+            if (d == null) {
+                Log.w(TAG, "lane: no external display");
+                return false;
+            }
+            Context displayCtx = appCtx.createDisplayContext(d);
+            WindowManager w = (WindowManager) displayCtx.getSystemService(Context.WINDOW_SERVICE);
+            if (w == null) {
+                return false;
+            }
+            FrameLayout r = new FrameLayout(displayCtx);
+            r.setClipChildren(false);
+            r.setClipToPadding(false);
+
+            Class<?> cls = Class.forName("hh");
+            Constructor<?> ctor = cls.getConstructor(Context.class, int.class, int.class);
+            /* 82/115 閺?720 妤傛顔曠拋鈥虫綏閺嶅洣绗呴惃鍕斧婵鍎氱槐鐙呯幢
+               鐎圭偞绁撮崜顖氱潌 280dpi 娑撳瑕嗛弻鎾冲毉閺夈儲鐦稉璇茬潌鏉烇箓浜鹃弶鈥炽亣 ~1.37 閸婂稄绱?               閸?applyStyle 闁插瞼鏁?BASE_SCALE 瑜版帊绔撮敍灞煎▏ 100% 娑撳簼瀵岀仦蹇氼潒鐟欏鏄傜€甸晲绔撮懛娣偓?*/
+            View v = (View) ctor.newInstance(displayCtx, 82, 115);
+            v.setVisibility(View.GONE);
+            v.setPivotX(0f);
+            v.setPivotY(0f);
+            updateMethod = cls.getMethod("t", int[].class, int[].class, int[].class,
+                    boolean[].class, int.class, int.class, boolean.class);
+            containerMethod = cls.getMethod("getDriveWayContainer");
+            try {
+                useInNaviMethod = cls.getMethod("setUseInNaviState", boolean.class);
+            } catch (Throwable ignore) {
+                useInNaviMethod = null;
+            }
+            Object container = containerMethod.invoke(v);
+            if (container instanceof View) {
+                bgContainer = (View) container;
+                nativeBg = bgContainer.getBackground();
+            }
+            r.addView(v, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT));
+            LaneBarView bar = new LaneBarView(displayCtx);
+            bar.setVisibility(View.GONE);
+            r.addView(bar, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT));
+            barView = bar;
+
+            WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    Build.VERSION.SDK_INT >= 26
+                            ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                            : WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT);
+            p.gravity = Gravity.TOP | Gravity.START;
+            w.addView(r, p);
+
+            root = r;
+            laneView = v;
+            wm = w;
+            display = d;
+            applyStyle();
+            Log.w(TAG, "lane overlay attached on display " + d.getDisplayId()
+                    + " (" + d.getWidth() + "x" + d.getHeight() + ")");
+            return true;
+        } catch (Throwable t) {
+            createFailed = true;
+            Log.w(TAG, "lane overlay attach failed", t);
+            return false;
+        }
+    }
+
+    private static Display pickDisplay(Context ctx) {
+        try {
+            DisplayManager dm = (DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
+            if (dm == null) {
+                return null;
+            }
+            Display[] displays = dm.getDisplays();
+            Display best = null;
+            for (Display d : displays) {
+                if (d.getDisplayId() == Display.DEFAULT_DISPLAY) {
+                    continue;
+                }
+                if (d.getState() != Display.STATE_ON) {
+                    continue;
+                }
+                best = d;
+                if (d.getDisplayId() == 1) {
+                    break;
+                }
+            }
+            return best;
+        } catch (Throwable t) {
+            Log.w(TAG, "lane pickDisplay failed", t);
+            return null;
+        }
+    }
+}
