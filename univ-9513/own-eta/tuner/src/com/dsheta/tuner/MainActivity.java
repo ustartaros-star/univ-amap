@@ -1,5 +1,7 @@
 package com.dsheta.tuner;
 
+/* v46: 每个组件名下方加红字功能说明（字号 19sp，标题 24sp） */
+
 /* v45: 车道条更名"车道指引"；「恢复默认」一键恢复车道指引全部默认 */
 
 /* v44: 其它设置新增「诊断：崩溃排查」面板（跳过 native 钩子 A/B） */
@@ -801,6 +803,26 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** v46：每个组件的功能说明（红字，显示在组件名下方）。 */
+    private String componentIntro(String name) {
+        if (CMP_ETA.equals(name)) {
+            return "在仪表盘中显示导航的到达信息，预计到达时间，预计剩余里程，只有在导航状态仪表盘才会显示";
+        }
+        if (CMP_NAV.equals(name)) {
+            return "在仪表盘中显示下一道路方向及下下一道路方向预测，只有在导航状态仪表盘才会显示";
+        }
+        if (CMP_SRV.equals(name)) {
+            return "在仪表盘中显示最多两个服务区信息，服务的设施会略晚一点出现，只有在导航状态仪表盘才会显示";
+        }
+        if (CMP_LIM.equals(name)) {
+            return "在仪表盘中显示当前道路的限速与当前道路的名称信息，在巡航和导航状态下均会显示";
+        }
+        if (CMP_LANE.equals(name)) {
+            return "在仪表盘中显示当前道路的车道信息，巡航状态下只有车道信息，导航状态下会高亮推荐车道，只有在有多车道的路段会显示，与中控一致";
+        }
+        return null;
+    }
+
     private void buildContent() {
         contentBox.removeAllViews();
         tvX = tvY = tvScale = tvAlpha = null;
@@ -816,6 +838,15 @@ public class MainActivity extends Activity {
 
         TextView title = text(selected, 24, 0xFFFFFFFF, true);
         contentBox.addView(title);
+
+        /* v46：组件说明（红字，位于组件名下方，字号略小于组件名） */
+        String intro = componentIntro(selected);
+        if (intro != null) {
+            TextView introView = text(intro, 19, 0xFFFF4D4F, false);
+            introView.setLineSpacing(dp(2), 1f);
+            introView.setPadding(dp(2), dp(4), dp(6), dp(10));
+            contentBox.addView(introView);
+        }
 
         if (CMP_LIM.equals(selected)) {
             buildLimContent();
