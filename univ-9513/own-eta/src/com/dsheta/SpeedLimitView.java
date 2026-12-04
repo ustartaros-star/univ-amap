@@ -10,28 +10,36 @@ import android.text.TextUtils;
 import android.view.View;
 
 /**
- * 自绘「限速 + 当前道路」卡（固定基准，按调参缩放）：
+ * 自绘「限速 + 当前道路」卡（固定基准，按调参缩放）。
  *
- * 基准（1920x720）：
- *   · 卡片高度固定 = 120px（不论有没有限速）
- *   · 内边距 = 24px，道路名与限速圈间距 = 24px
- *   · 有限速时：红圈直径 = 卡片高度（120），红圈与卡片圆角一致
- *   · 宽度 = 24 + (120 + 24) + 路名宽 + 24（无限速时 24 + 路名宽 + 24）
- * 字体大小由「内边距内的高度」算出，数字在红圈内自适应缩放。
+ * v292：基准改为与高德主屏限速卡一致（1920x720 实测）：
+ *   · 卡片高度 = 58px（胶囊圆角 = 高度一半）
+ *   · 红圈直径 = 50px（上下左右各内缩 4px），圈线宽 = 4px，圈色 #FF413A
+ *   · 数字：常规体，字号 ≈ 22px（圈径的 44%），白底黑字
+ *   · 路名：常规体，字号 ≈ 23px（卡片高度的 40%），与红圈间距 16px，右侧留白 18px
  * 所有尺寸只乘调参缩放，不随屏幕 dpi 变化。
  */
 final class SpeedLimitView extends View {
 
-    private static final int COLOR_RING = 0xFFE01B1B;
+    /** 主屏红圈颜色（实测 #FF413A）。 */
+    private static final int COLOR_RING = 0xFFFF413A;
     private static final int COLOR_CIRCLE = 0xFFFFFFFF;
     private static final int COLOR_SPEED_TEXT = 0xFF000000;
 
-    /** 基准：卡片高度 */
-    private static final float BASE_H = 56f;
-    /** 基准：内边距 */
-    private static final float BASE_PAD = 11f;
-    /** 基准：道路名与限速圈间距 */
-    private static final float BASE_GAP = 11f;
+    /** 基准：卡片高度（主屏 58px） */
+    private static final float BASE_H = 58f;
+    /** 基准：红圈相对卡片的内缩（主屏 4px；圈径 = 58 - 2*4 = 50） */
+    private static final float BASE_INSET = 4f;
+    /** 基准：红圈与路名的间距（主屏 16px） */
+    private static final float BASE_GAP = 16f;
+    /** 基准：卡片右侧留白（主屏 18px） */
+    private static final float BASE_PAD_RIGHT = 18f;
+    /** 基准：路名字号 / 卡片高度（主屏 ≈ 0.47；58px 卡高 → 27px 字，字高约 25px） */
+    private static final float ROAD_SIZE_RATIO = 0.47f;
+    /** 基准：数字字号 / 红圈直径（主屏 ≈ 0.50；50px 圈 → 25px 字，字高约 16px） */
+    private static final float SPEED_SIZE_RATIO = 0.50f;
+    /** 基准：圈线宽 / 红圈直径（主屏 4/50 = 0.08） */
+    private static final float RING_RATIO = 0.08f;
 
     private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint circlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -54,11 +62,12 @@ final class SpeedLimitView extends View {
         circlePaint.setColor(COLOR_CIRCLE);
         ring.setStyle(Paint.Style.STROKE);
         ring.setColor(COLOR_RING);
+        /* v292：主屏限速数字是常规体（不是粗体） */
         pSpeed.setColor(COLOR_SPEED_TEXT);
-        pSpeed.setFakeBoldText(true);
+        pSpeed.setFakeBoldText(false);
         pSpeed.setTextAlign(Paint.Align.CENTER);
         pRoad.setColor(fgColor);
-        pRoad.setFakeBoldText(true);
+        pRoad.setFakeBoldText(false);
         pRoad.setTextAlign(Paint.Align.LEFT);
         applySizes();
     }
@@ -72,25 +81,26 @@ final class SpeedLimitView extends View {
         return u(BASE_H);
     }
 
-    private float pad() {
-        return u(BASE_PAD);
+    /** 红圈相对卡片的内缩。 */
+    private float inset() {
+        return u(BASE_INSET);
     }
 
-    /** 右侧内边距：11*2（主屏右边留白更大） */
-    private float padRight() {
-        return u(BASE_PAD * 2f);
+    /** 红圈直径 = 卡片高度 - 2*内缩（主屏 50 / 58）。 */
+    private float circleD() {
+        return Math.max(1f, cardH() - inset() * 2f);
     }
 
     private float gap() {
         return u(BASE_GAP);
     }
 
-    private float innerTextH() {
-        return Math.max(1f, cardH() - pad() * 2f);
+    private float padRight() {
+        return u(BASE_PAD_RIGHT);
     }
 
     private void applySizes() {
-        ring.setStrokeWidth(Math.max(2f, cardH() * 0.07f));
+        ring.setStrokeWidth(Math.max(2f, circleD() * RING_RATIO));
     }
 
     void setScale(float s) {
@@ -154,15 +164,16 @@ final class SpeedLimitView extends View {
         return speed > 0;
     }
 
-    /** 路名基准字号：内边距内的高度略放大一点，让汉字视觉高度约等于内高。 */
+    /** 路名字号 = 卡片高度 * 0.40（主屏实测 ≈ 23px / 58px）。 */
     private float baseRoadSize() {
-        return innerTextH() * 1.05f;
+        return Math.max(1f, cardH() * ROAD_SIZE_RATIO);
     }
 
     @Override
     protected void onMeasure(int wSpec, int hSpec) {
         float h = cardH();
-        float circle = hasSpeed() ? h : 0f;
+        float circle = hasSpeed() ? circleD() : 0f;
+        float left = hasSpeed() ? inset() : padRight();
         float gh = (hasSpeed() && road.length() > 0) ? gap() : 0f;
         float size = baseRoadSize();
         float roadW = 0f;
@@ -171,7 +182,7 @@ final class SpeedLimitView extends View {
             roadW = pRoad.measureText(road);
         }
         /* 超长路名：先缩字号（最低 55%），仍超宽则封顶 */
-        float maxTextW = u(900f) - pad() * 2f - circle - gh;
+        float maxTextW = u(900f) - left - padRight() - circle - gh;
         if (road.length() > 0 && roadW > maxTextW && maxTextW > 0) {
             float floor = size * 0.55f;
             while (roadW > maxTextW && size > floor) {
@@ -182,7 +193,7 @@ final class SpeedLimitView extends View {
         }
         drawnRoadSize = size;
         drawnRoadWidth = roadW;
-        float total = (hasSpeed() ? 0f : pad()) + circle + gh + roadW + padRight();
+        float total = left + circle + gh + roadW + padRight();
         int w = Math.max((int) Math.ceil(h), (int) Math.ceil(total));
         int hh = (int) Math.ceil(h);
         setMeasuredDimension(w, hh);
@@ -202,18 +213,18 @@ final class SpeedLimitView extends View {
         if (h <= 0 || w <= 0) {
             return;
         }
-        float radius = h / 2f;   /* 胶囊圆角 = 高度一半（与红圈一致） */
+        float radius = h / 2f;   /* 胶囊圆角 = 高度一半（与主屏一致） */
         rect.set(0, 0, w, h);
         canvas.drawRoundRect(rect, radius, radius, bg);
 
-        float x = hasSpeed() ? 0f : pad();
+        float x = hasSpeed() ? inset() : padRight();
         if (hasSpeed()) {
-            float d = h;                     /* 红圈直径 = 卡片高度 */
+            float d = circleD();             /* 主屏：圈径 50 / 卡高 58 */
             float cy = h / 2f;
             float ccx = x + d / 2f;
             canvas.drawCircle(ccx, cy, d / 2f, circlePaint);
             canvas.drawCircle(ccx, cy, d / 2f - ring.getStrokeWidth() / 2f, ring);
-            float numSize = d * 0.52f;
+            float numSize = d * SPEED_SIZE_RATIO;   /* 主屏 ≈ 22px / 50px */
             pSpeed.setTextSize(numSize);
             float tw = pSpeed.measureText(String.valueOf(speed));
             float maxW = d * 0.66f;

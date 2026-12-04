@@ -1,5 +1,7 @@
 package com.dsheta.tuner;
 
+/* v40: 限速/服务区面板颜色滑杆实时刷新预览块 */
+
 import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -932,6 +934,7 @@ public class MainActivity extends Activity {
                     captureCurrent();
                 }
                 syncLabels();
+                updatePreviews();
             }
             @Override
             public void onStartTrackingTouch(SeekBar seekBar) {
@@ -1066,6 +1069,7 @@ public class MainActivity extends Activity {
                     captureCurrent();
                 }
                 syncLabels();
+                updatePreviews();
             }
 
             @Override
