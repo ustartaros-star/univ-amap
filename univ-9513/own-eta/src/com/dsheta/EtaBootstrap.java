@@ -103,6 +103,40 @@ public final class EtaBootstrap extends ContentProvider {
         }
     };
 
+    /** native 导航开始信号（libhsl GuideInfoExport::OnStartNavi）。 */
+    static void onNaviStartNative() {
+        try {
+            navActive = true;
+            lastDataAt = System.currentTimeMillis();
+            MAIN.removeCallbacks(HIDE_TASK);
+            Log.w(TAG, "native navi start");
+            DshLog.w("NaviSignal", "navi start -> state active");
+        } catch (Throwable ignore) {
+        }
+    }
+
+    /** native 导航结束信号：立即隐藏 ETA/导航卡/服务区卡/限速卡（不再等 7 秒兜底）。 */
+    static void onNaviEndNative() {
+        try {
+            navActive = false;
+            MAIN.removeCallbacks(HIDE_TASK);
+            MAIN.post(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        EtaOverlay.hide();
+                        NavCardOverlay.hide();
+                        SpeedLimitOverlay.hide();
+                        ServiceAreaOverlay.hide();
+                        Log.w(TAG, "native navi end -> cards hidden");
+                        DshLog.w("NaviSignal", "native navi end -> cards hidden");
+                    } catch (Throwable ignore) {
+                    }
+                }
+            });
+        } catch (Throwable ignore) {
+        }
+    }
     /** 供 base 层 smali 在 Application 初始化早期调用：加载 native 库并装视野钩子。 */
     public static void ensureLoaded() {
         try {
@@ -897,7 +931,16 @@ public final class EtaBootstrap extends ContentProvider {
             Log.w(TAG, "ovshooks installed=" + ok);
             return;
         }
-        if ("logpath".equals(cmd)) {
+        if ("navistart".equals(cmd)) {
+            onNaviStartNative();
+            Log.w(TAG, "debug navistart");
+            return;
+        }
+        if ("naviend".equals(cmd)) {
+            onNaviEndNative();
+            Log.w(TAG, "debug naviend");
+            return;
+        }        if ("logpath".equals(cmd)) {
             Log.w(TAG, "logpath=" + DshLog.path());
             DshLog.w("Ctrl", "logpath=" + DshLog.path());
             return;

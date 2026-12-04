@@ -71,6 +71,7 @@ final class NativeBridge {
                     public void run() {
                         installViewProbe();
                         installOverspeedHooks();
+                        installNaviSignal();
                         /* 启动阶段只下发配置，真正纠偏由主线程 tick 在 15s 后做（避免引擎初始化期崩溃） */
                         setViewLockConfig(EtaConfig.viewLock, EtaConfig.viewLevel,
                                 EtaConfig.viewPitch);
@@ -273,6 +274,23 @@ final class NativeBridge {
 
     private static native void nativeInstTick();
 
+    /* ===== 导航状态精准信号（v275） ===== */
+    static boolean installNaviSignal() {
+        if (!ensure()) {
+            return false;
+        }
+        try {
+            boolean ok = nativeInstallNaviSignal(NaviSignal.class);
+            Log.w(TAG, "installNaviSignal ok=" + ok);
+            DshLog.w("NaviSignal", "installNaviSignal ok=" + ok);
+            return ok;
+        } catch (Throwable t) {
+            Log.w(TAG, "installNaviSignal failed: " + t);
+            return false;
+        }
+    }
+
+    private static native boolean nativeInstallNaviSignal(Class<?> sink);
     /* ===== 超速红边呼吸光（v260：native 硬信号，钩主屏红边最终显示层） ===== */
     static boolean installOverspeedHooks() {
         if (!ensure()) {
