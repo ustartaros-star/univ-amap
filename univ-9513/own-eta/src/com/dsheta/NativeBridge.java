@@ -72,6 +72,8 @@ final class NativeBridge {
                         installViewProbe();
                         installOverspeedHooks();
                         installNaviSignal();
+                        installIconMap();
+                        installManeuverProbe();
                         /* 启动阶段只下发配置，真正纠偏由主线程 tick 在 15s 后做（避免引擎初始化期崩溃） */
                         setViewLockConfig(EtaConfig.viewLock, EtaConfig.viewLevel,
                                 EtaConfig.viewPitch);
@@ -273,6 +275,40 @@ final class NativeBridge {
     private static native void nativeInstLockConfig(int lock, float level, float pitch);    private static native void nativeViewTick();
 
     private static native void nativeInstTick();
+
+    static boolean installManeuverProbe() {
+        if (!ensure()) {
+            return false;
+        }
+        try {
+            boolean ok = nativeInstallManeuverProbe();
+            Log.w(TAG, "installManeuverProbe ok=" + ok);
+            return ok;
+        } catch (Throwable t) {
+            Log.w(TAG, "installManeuverProbe failed: " + t);
+            return false;
+        }
+    }
+
+    private static native boolean nativeInstallManeuverProbe();
+
+    /* ===== 主屏导航卡图标映射（v284） ===== */
+    static boolean installIconMap() {
+        if (!ensure()) {
+            return false;
+        }
+        try {
+            boolean ok = nativeInstallIconMap(IconMap.class);
+            Log.w(TAG, "installIconMap ok=" + ok);
+            DshLog.w("IconMap", "installIconMap ok=" + ok);
+            return ok;
+        } catch (Throwable t) {
+            Log.w(TAG, "installIconMap failed: " + t);
+            return false;
+        }
+    }
+
+    private static native boolean nativeInstallIconMap(Class<?> sink);
 
     /* ===== 导航状态精准信号（v275） ===== */
     static boolean installNaviSignal() {

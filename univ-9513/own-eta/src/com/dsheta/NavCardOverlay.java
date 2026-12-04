@@ -29,6 +29,8 @@ final class NavCardOverlay {
     private static Context appContext;
 
     private static int mainCode = -1;
+    private static int mainRawCode = -1;
+    private static int nextRawCode = -1;
     private static int nextCode = -1;
     private static Bitmap onlineBitmap;
     private static int onlineCode = -1;
@@ -59,8 +61,10 @@ final class NavCardOverlay {
             mainAddText = mainAdd == null ? "" : mainAdd;
             nextAddText = nextAdd == null ? "" : nextAdd;
             if (icon != mainCode) {
-                mainCode = TurnIcons.convert(icon);
+                mainRawCode = icon;
+            mainCode = TurnIcons.convert(icon);
             }
+            nextRawCode = nextIcon;
             nextCode = TurnIcons.convert(nextIcon);
             if (!ensureAttached(ctx)) {
                 return;
@@ -78,12 +82,17 @@ final class NavCardOverlay {
         if (v == null || ctx == null) {
             return;
         }
-        final Bitmap main = (onlineBitmap != null && onlineCode == mainCode)
+        Bitmap mainTmp = (onlineBitmap != null && onlineCode == mainCode)
                 ? onlineBitmap : TurnIcons.bitmap(ctx, mainCode);
-        // 第二行：只有"随后 xxx米"预测存在时才显示（图标也要求是真实转向指令码）
-        // 高德没有下下段预测时，整行隐藏。
-        final Bitmap next = (nextCode > 0 && nextDistText.length() > 0)
-                ? TurnIcons.bitmap(ctx, nextCode) : null;
+        if (mainTmp == null) {
+            mainTmp = IconMap.bitmap(ctx, mainRawCode);
+        }
+        final Bitmap main = mainTmp;
+        Bitmap nextTmp = IconMap.bitmap(ctx, nextRawCode);
+        if (nextTmp == null && nextCode > 0) {
+            nextTmp = TurnIcons.bitmap(ctx, nextCode);
+        }
+        final Bitmap next = (nextDistText.length() > 0) ? nextTmp : null;
         final Bitmap mainAddBmp = TurnIcons.bitmapFromValue(ctx, mainAddText);
         final Bitmap nextAddBmp = TurnIcons.bitmapFromValue(ctx, nextAddText);
         final String nextDist = next == null ? "" : nextDistText;
