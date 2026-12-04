@@ -54,9 +54,9 @@ final class NavCardOverlay {
             nextDistText = nextDist == null ? "" : nextDist;
             nextRoadText = nextRoad == null ? "" : nextRoad;
             if (icon != mainCode) {
-                mainCode = icon;
+                mainCode = TurnIcons.convert(icon);
             }
-            nextCode = nextIcon;
+            nextCode = TurnIcons.convert(nextIcon);
             if (!ensureAttached(ctx)) {
                 return;
             }

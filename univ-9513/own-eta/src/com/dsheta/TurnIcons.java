@@ -23,6 +23,67 @@ final class TurnIcons {
     private TurnIcons() {
     }
 
+    /**
+     * 把高德协议里的原始转向图标码转成 sou<code> 资源码。
+     * 对齐 GuideInfoProtocolData.convertIcon() 的映射（主屏用的就是转换后的码）：
+     *   21/22/24 -> 11, 23 -> 12, 25/26/28 -> 17, 27 -> 18，其余不变。
+     * 广播里的 NEXT_NEXT_TURN_ICON 是未转换的原始码，直接用会错图（例如环形箭头）。
+     */
+    private static Boolean switchNewIcon;
+
+    /** 读高德 TurboConfig 开关 isNeedSwitchNewIconID（switchIcon 实际用的就是它）。 */
+    private static boolean switchNewIconEnabled() {
+        if (switchNewIcon != null) {
+            return switchNewIcon;
+        }
+        boolean v = true;
+        try {
+            Class<?> c = Class.forName("zm");
+            Object inst = c.getMethod("d").invoke(null);
+            Object r = c.getMethod("a", String.class, boolean.class)
+                    .invoke(inst, "isNeedSwitchNewIconID", Boolean.FALSE);
+            v = Boolean.TRUE.equals(r);
+        } catch (Throwable t) {
+            Log.w(TAG, "switchNewIcon config unavailable: " + t);
+        }
+        switchNewIcon = v;
+        return v;
+    }
+    static int convert(int code) {
+        int c = code;
+        switch (code) {
+            case 21:
+            case 22:
+            case 24:
+                c = 11;
+                break;
+            case 23:
+                c = 12;
+                break;
+            case 25:
+            case 26:
+            case 28:
+                c = 17;
+                break;
+            case 27:
+                c = 18;
+                break;
+            default:
+                break;
+        }
+        /* 新图标 ID（65/66 …）在高德主屏走的是新图标库；副屏只能加载旧库 sou<code>，
+         * 按 switchIcon 的等价关系映射：65->4，66->5，保证与主屏形状一致。 */
+        if (c == 65) {
+            c = 4;
+        } else if (c == 66) {
+            c = 5;
+        } else if (c == 67) {
+            c = 6;
+        } else if (c == 68) {
+            c = 7;
+        }
+        return c;
+    }
     static synchronized Bitmap bitmap(Context ctx, int code) {
         if (ctx == null || code < 0) {
             return null;

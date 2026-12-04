@@ -400,6 +400,11 @@ public final class EtaBootstrap extends ContentProvider {
         }
         navActive = true;
         lastDataAt = System.currentTimeMillis();
+        if (nextNextIcon > 0 || icon > 0) {
+            Log.w(TAG, "turn icons: main=" + icon + " new=" + newIcon
+                    + " nextNextRaw=" + intent.getIntExtra("NEXT_NEXT_TURN_ICON", -1)
+                    + " nextNextConv=" + TurnIcons.convert(intent.getIntExtra("NEXT_NEXT_TURN_ICON", -1)));
+        }
         if (EtaConfig.etaShow) {
             EtaOverlay.update(context, remainDis, etaText, road);
         } else {
