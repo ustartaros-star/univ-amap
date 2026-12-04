@@ -51,6 +51,7 @@ public final class GuideBridge {
             return;
         }
         try {
+            NativeBridge.crumb("J.guide", 0);
             if (!loggedCall) {
                 loggedCall = true;
                 Log.w(TAG, "guide callback: " + d.getClass().getName());

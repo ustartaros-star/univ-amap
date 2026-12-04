@@ -15,7 +15,9 @@
 
 #define ICON_MAX_INST 6
 
-typedef void (*icon_map_fn)(void *, int, int, int *);
+/* GetOfflineManeuverIcon(int icon, int roundabout, int& resId) 是静态函数，
+ * ABI：x0=icon, w1=roundabout, x2=&resId（x3 未使用）。必须原样转发寄存器。 */
+typedef void (*icon_map_fn)(uintptr_t, uintptr_t, uintptr_t);
 
 struct IconHookSlot {
     void *target;
@@ -75,25 +77,29 @@ static int iconSafePrologue(void *target) {
     return 1;
 }
 
-static void iconCommon(void *thiz, int icon, int roundabout, int *out, icon_map_fn tramp,
+static void iconCommon(uintptr_t a0, uintptr_t a1, uintptr_t a2, icon_map_fn tramp,
                        const char *tag) {
+    int icon = (int) a0;
+    int roundabout = (int) a1;
+    int *out = (a2 != 0) ? (int *) a2 : 0;
     int before = (out != 0) ? *out : -1;
     if (tramp != 0) {
-        tramp(thiz, icon, roundabout, out);
+        tramp(a0, a1, a2);   /* 原样转发 x0/x1/x2，不修改寄存器语义 */
     }
     int after = (out != 0) ? *out : -1;
+    dshCrumb("N.iconMap", icon);
     iconLog("%s icon=%d round=%d res=0x%x (was 0x%x)", tag, icon, roundabout, after, before);
     iconNotifyJava(icon, roundabout, after);
 }
 
-static void iconInfoHook0(void *t, int i, int r, int *o) { iconCommon(t, i, r, o, g_iconInfoSlots[0].tramp, g_iconInfoSlots[0].tag); }
-static void iconInfoHook1(void *t, int i, int r, int *o) { iconCommon(t, i, r, o, g_iconInfoSlots[1].tramp, g_iconInfoSlots[1].tag); }
-static void iconInfoHook2(void *t, int i, int r, int *o) { iconCommon(t, i, r, o, g_iconInfoSlots[2].tramp, g_iconInfoSlots[2].tag); }
-static void iconInfoHook3(void *t, int i, int r, int *o) { iconCommon(t, i, r, o, g_iconInfoSlots[3].tramp, g_iconInfoSlots[3].tag); }
-static void iconBaseHook0(void *t, int i, int r, int *o) { iconCommon(t, i, r, o, g_iconBaseSlots[0].tramp, g_iconBaseSlots[0].tag); }
-static void iconBaseHook1(void *t, int i, int r, int *o) { iconCommon(t, i, r, o, g_iconBaseSlots[1].tramp, g_iconBaseSlots[1].tag); }
-static void iconBaseHook2(void *t, int i, int r, int *o) { iconCommon(t, i, r, o, g_iconBaseSlots[2].tramp, g_iconBaseSlots[2].tag); }
-static void iconBaseHook3(void *t, int i, int r, int *o) { iconCommon(t, i, r, o, g_iconBaseSlots[3].tramp, g_iconBaseSlots[3].tag); }
+static void iconInfoHook0(uintptr_t a, uintptr_t b, uintptr_t c) { iconCommon(a, b, c, g_iconInfoSlots[0].tramp, g_iconInfoSlots[0].tag); }
+static void iconInfoHook1(uintptr_t a, uintptr_t b, uintptr_t c) { iconCommon(a, b, c, g_iconInfoSlots[1].tramp, g_iconInfoSlots[1].tag); }
+static void iconInfoHook2(uintptr_t a, uintptr_t b, uintptr_t c) { iconCommon(a, b, c, g_iconInfoSlots[2].tramp, g_iconInfoSlots[2].tag); }
+static void iconInfoHook3(uintptr_t a, uintptr_t b, uintptr_t c) { iconCommon(a, b, c, g_iconInfoSlots[3].tramp, g_iconInfoSlots[3].tag); }
+static void iconBaseHook0(uintptr_t a, uintptr_t b, uintptr_t c) { iconCommon(a, b, c, g_iconBaseSlots[0].tramp, g_iconBaseSlots[0].tag); }
+static void iconBaseHook1(uintptr_t a, uintptr_t b, uintptr_t c) { iconCommon(a, b, c, g_iconBaseSlots[1].tramp, g_iconBaseSlots[1].tag); }
+static void iconBaseHook2(uintptr_t a, uintptr_t b, uintptr_t c) { iconCommon(a, b, c, g_iconBaseSlots[2].tramp, g_iconBaseSlots[2].tag); }
+static void iconBaseHook3(uintptr_t a, uintptr_t b, uintptr_t c) { iconCommon(a, b, c, g_iconBaseSlots[3].tramp, g_iconBaseSlots[3].tag); }
 
 static void *iconInfoHooks[4] = {(void *) iconInfoHook0, (void *) iconInfoHook1,
                                  (void *) iconInfoHook2, (void *) iconInfoHook3};

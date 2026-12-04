@@ -10,6 +10,7 @@
 #include <time.h>
 #include <errno.h>
 #include <android/log.h>
+#include "ds_crash_dump.c"   /* v299 诊断（信号转储+面包屑） */
 
 #define LOG_TAG "DshSapaHook"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)

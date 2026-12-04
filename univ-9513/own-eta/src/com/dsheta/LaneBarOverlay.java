@@ -106,6 +106,7 @@ public final class LaneBarOverlay {
     /** 主屏仍在显示车道指引时，把已构建好的车道条重新显示出来。 */
     private static void showBar() {
         try {
+            NativeBridge.crumb("J.laneShow", 0);
             if (!EtaConfig.laneShow) {
                 return;
             }
@@ -610,6 +611,7 @@ public final class LaneBarOverlay {
     /** 鏉烇箓浜鹃弫鐗堝祦閺囧瓨鏌婇敍鍫滃瘜缁捐法鈻奸敍澶堚偓?*/
     static void update(int[] back, int[] front, int[] ext, boolean[] rec, boolean navi) {
         try {
+            NativeBridge.crumb("J.laneUpd", front == null ? 0 : front.length);
             MAIN.removeCallbacks(HIDE_SOON);
             int hard = nativeVis(navi);
             if (hard == 0) {
@@ -813,6 +815,7 @@ public final class LaneBarOverlay {
 
     private static void hideView() {
         try {
+            NativeBridge.crumb("J.laneHide", 0);
             if (barView != null && barView.getVisibility() != View.GONE) {
                 barView.setVisibility(View.GONE);
             }

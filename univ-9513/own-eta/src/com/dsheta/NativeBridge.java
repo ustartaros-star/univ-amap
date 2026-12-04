@@ -16,6 +16,19 @@ final class NativeBridge {
     private static volatile boolean laneHooksScheduled = false;
     private static volatile boolean laneHooksOk = false;
 
+    /* v299 诊断：面包屑（崩溃时随 native crash 转储输出） */
+    private static native void nativeCrumb(String tag, int v);
+
+    static void crumb(String tag, int v) {
+        try {
+            if (!loaded || !avail) {
+                return;
+            }
+            nativeCrumb(tag, v);
+        } catch (Throwable ignore) {
+        }
+    }
+
     private static void markLoad(String s) {
         try {
             java.io.File f = new java.io.File("/sdcard/dsh_load.txt");
@@ -55,6 +68,18 @@ final class NativeBridge {
             return false;
         }
         try {
+            if (EtaConfig.dbgNoLaneHook) {
+                /* v299 诊断开关：跳过车道硬信号钩子，只装其它 */
+                Log.w(TAG, "dbgNoLaneHook=true -> skip lane hooks");
+                laneHooksOk = true;
+                MAIN.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        installSecondaryHooks();
+                    }
+                }, 4000L);
+                return true;
+            }
             boolean ok = nativeInstallMainLaneHooks(LaneSignal.class);
             Log.w(TAG, "installMainLaneHooks ok=" + ok);
             if (ok) {
@@ -65,19 +90,10 @@ final class NativeBridge {
                         logMainLaneStats();
                     }
                 }, 3000L);
-                /* 第二轮：主屏视野/比例尺探针（只读，用来确认地图视图对象类型） */
                 MAIN.postDelayed(new Runnable() {
                     @Override
                     public void run() {
-                        installViewProbe();
-                        installOverspeedHooks();
-                        installNaviSignal();
-                        installIconMap();
-                        /* 启动阶段只下发配置，真正纠偏由主线程 tick 在 15s 后做（避免引擎初始化期崩溃） */
-                        setViewLockConfig(EtaConfig.viewLock, EtaConfig.viewLevel,
-                                EtaConfig.viewPitch);
-                        setInstLockConfig(EtaConfig.instLock, EtaConfig.lvInst,
-                                EtaConfig.instPitch);
+                        installSecondaryHooks();
                     }
                 }, 4000L);
             }
@@ -85,6 +101,31 @@ final class NativeBridge {
         } catch (Throwable t) {
             Log.w(TAG, "installMainLaneHooks failed: " + t);
             return false;
+        }
+    }
+
+    /** 第二轮钩子（视野/超速/导航信号/图标映射），可按调试开关跳过部分。 */
+    static void installSecondaryHooks() {
+        try {
+            installViewProbe();
+            installOverspeedHooks();
+            if (!EtaConfig.dbgNoNaviHook) {
+                installNaviSignal();
+            } else {
+                Log.w(TAG, "dbgNoNaviHook=true -> skip NaviSignal");
+            }
+            if (!EtaConfig.dbgNoIconHook) {
+                installIconMap();
+            } else {
+                Log.w(TAG, "dbgNoIconHook=true -> skip IconMap");
+            }
+            /* 启动阶段只下发配置，真正纠偏由主线程 tick 在 15s 后做（避免引擎初始化期崩溃） */
+            setViewLockConfig(EtaConfig.viewLock, EtaConfig.viewLevel,
+                    EtaConfig.viewPitch);
+            setInstLockConfig(EtaConfig.instLock, EtaConfig.lvInst,
+                    EtaConfig.instPitch);
+        } catch (Throwable t) {
+            Log.w(TAG, "installSecondaryHooks failed: " + t);
         }
     }
 

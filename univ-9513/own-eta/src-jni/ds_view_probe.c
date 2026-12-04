@@ -509,6 +509,7 @@ Java_com_dsheta_NativeBridge_nativeInstLockSet(JNIEnv *env, jclass clazz,
     }
     if (g_instLock) {
         viewApplyInst();
+        dshCrumb("N.instLock", (int) (g_instLevel * 10.0f));
         viewLog("instLock applied engine=%d targetLv=%.3f (max=%.2f) nowLv=%.3f pitch=%.3f",
                 g_instEngineId, viewClampLevel(imv, g_instLevel), viewGetMaxLevel(imv),
                 viewGetLevel(imv), viewClampPitch(imv, g_instPitch));

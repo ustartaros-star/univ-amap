@@ -1,5 +1,7 @@
 package com.dsheta.tuner;
 
+/* v44: 其它设置新增「诊断：崩溃排查」面板（跳过 native 钩子 A/B） */
+
 /* v40: 限速/服务区面板颜色滑杆实时刷新预览块 */
 
 import android.app.Activity;
@@ -101,6 +103,11 @@ public class MainActivity extends Activity {
     private float instPitch = -1f;
     private boolean redEdge = true;
     private android.widget.CheckBox cbRedEdge;
+    /* v44：诊断（崩溃排查）——跳过某些 native 钩子，改后重启高德生效 */
+    private boolean dbgNoLaneHook = false;
+    private boolean dbgNoNaviHook = false;
+    private boolean dbgNoIconHook = false;
+    private android.widget.CheckBox cbDbgNoLane, cbDbgNoNavi, cbDbgNoIcon;
     private android.widget.CheckBox cbInstLock;
     private SeekBar sbInstLevel, sbInstPitch;
     private TextView tvInstLevel, tvInstPitch;
@@ -162,6 +169,9 @@ public class MainActivity extends Activity {
         instLock = intent.getBooleanExtra("instLock", instLock);
         instPitch = intent.getFloatExtra("instPitch", instPitch);
         redEdge = intent.getBooleanExtra("redEdge", redEdge);
+        dbgNoLaneHook = intent.getBooleanExtra("dbgNoLane", dbgNoLaneHook);
+        dbgNoNaviHook = intent.getBooleanExtra("dbgNoNavi", dbgNoNaviHook);
+        dbgNoIconHook = intent.getBooleanExtra("dbgNoIcon", dbgNoIconHook);
         laneShow = intent.getBooleanExtra("laneShow", laneShow);
         laneX = intent.getIntExtra("laneX", laneX);
         laneY = intent.getIntExtra("laneY", laneY);
@@ -332,6 +342,15 @@ public class MainActivity extends Activity {
             if (cbRedEdge != null) {
                 cbRedEdge.setChecked(redEdge);
             }
+            if (cbDbgNoLane != null) {
+                cbDbgNoLane.setChecked(dbgNoLaneHook);
+            }
+            if (cbDbgNoNavi != null) {
+                cbDbgNoNavi.setChecked(dbgNoNaviHook);
+            }
+            if (cbDbgNoIcon != null) {
+                cbDbgNoIcon.setChecked(dbgNoIconHook);
+            }
         tvInstLevel = new TextView(this);
         sbInstLevel = addSliderRow(instLockBox, "副屏比例尺级别（0~20，引擎上限20）", 0, 20, tvInstLevel);
         tvInstPitch = new TextView(this);
@@ -350,6 +369,45 @@ public class MainActivity extends Activity {
         cbRedEdge.setTextColor(0xFFE0E6F0);
         redEdgeBox.addView(cbRedEdge);
         contentBox.addView(redEdgeBox);
+
+        /* ---- v44 诊断：崩溃排查（跳过部分 native 钩子） ---- */
+        LinearLayout dbgBox = groupBox("诊断：崩溃排查（实验）");
+        TextView dbgHint = text("高德偶发崩溃时，打开检查后 /sdcard/nvalogs/crash_native.log 会记录"
+                + "崩溃信号、线程、pc 所在库+偏移和最近操作（面包屑）。\n"
+                + "下面三项用于隔离排查：勾选后重启高德，不再安装对应 native 钩子。"
+                + "逐项切换、跑同样的导航场景，就能判断是哪类钩子相关。",
+                13, 0xFF9FB3C8, false);
+        dbgHint.setPadding(0, dp(2), 0, dp(8));
+        dbgBox.addView(dbgHint);
+        cbDbgNoLane = new android.widget.CheckBox(this);
+        cbDbgNoLane.setText("跳过车道硬信号钩子（车道条改回内容驱动显隐）");
+        cbDbgNoLane.setChecked(dbgNoLaneHook);
+        cbDbgNoLane.setTextColor(0xFFE0E6F0);
+        dbgBox.addView(cbDbgNoLane);
+        cbDbgNoNavi = new android.widget.CheckBox(this);
+        cbDbgNoNavi.setText("跳过导航开始/结束钩子（NaviSignal）");
+        cbDbgNoNavi.setChecked(dbgNoNaviHook);
+        cbDbgNoNavi.setTextColor(0xFFE0E6F0);
+        dbgBox.addView(cbDbgNoNavi);
+        cbDbgNoIcon = new android.widget.CheckBox(this);
+        cbDbgNoIcon.setText("跳过导航卡图标映射钩子（IconMap 探针）");
+        cbDbgNoIcon.setChecked(dbgNoIconHook);
+        cbDbgNoIcon.setTextColor(0xFFE0E6F0);
+        dbgBox.addView(cbDbgNoIcon);
+        Button bDbg = button("应用诊断设置（重启高德生效）", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dbgNoLaneHook = cbDbgNoLane != null && cbDbgNoLane.isChecked();
+                dbgNoNaviHook = cbDbgNoNavi != null && cbDbgNoNavi.isChecked();
+                dbgNoIconHook = cbDbgNoIcon != null && cbDbgNoIcon.isChecked();
+                sendDbgFlags();
+            }
+        });
+        LinearLayout.LayoutParams dbgBp = new LinearLayout.LayoutParams(
+                dp(420), LinearLayout.LayoutParams.WRAP_CONTENT);
+        dbgBp.setMargins(0, dp(6), 0, dp(2));
+        dbgBox.addView(bDbg, dbgBp);
+        contentBox.addView(dbgBox);
 
         /* ---- 主屏视野锁定：固定比例尺/俯仰角（导航中不被自适应缩放拉回） ---- */
         LinearLayout viewLockBox = groupBox("主屏视野锁定（固定比例尺/俯仰角）");
@@ -489,6 +547,9 @@ public class MainActivity extends Activity {
                 instLock = false;
                 instPitch = -1f;
                 redEdge = true;
+                dbgNoLaneHook = false;
+                dbgNoNaviHook = false;
+                dbgNoIconHook = false;
                 viewLock = false;
                 refreshSliders();
                 sendCfg("views");
@@ -737,6 +798,7 @@ public class MainActivity extends Activity {
         tvStatus = null;
         cbLaneShow = cbLaneBg = null;
         cbDnLamp = cbDnForce = null;
+        cbDbgNoLane = cbDbgNoNavi = cbDbgNoIcon = null;
         btnNightStart = btnNightEnd = null;
 
         TextView title = text(selected, 24, 0xFFFFFFFF, true);
@@ -1228,6 +1290,15 @@ public class MainActivity extends Activity {
             if (cbRedEdge != null) {
                 redEdge = cbRedEdge.isChecked();
             }
+            if (cbDbgNoLane != null) {
+                dbgNoLaneHook = cbDbgNoLane.isChecked();
+            }
+            if (cbDbgNoNavi != null) {
+                dbgNoNaviHook = cbDbgNoNavi.isChecked();
+            }
+            if (cbDbgNoIcon != null) {
+                dbgNoIconHook = cbDbgNoIcon.isChecked();
+            }
                 instLevel = sbInstLevel.getProgress();
                 mapScale = instLevel;
             }
@@ -1615,6 +1686,25 @@ public class MainActivity extends Activity {
             status("已发送：副屏视野锁定 " + (instLock ? "开" : "关")
                     + "，级别 " + instLevel
                     + "，俯仰 " + (instPitch < 0 ? "不强制" : String.valueOf(instPitch)));
+        } catch (Throwable t) {
+            status("发送失败：" + t);
+        }
+    }
+
+    /** v44 诊断：下发"跳过哪些 native 钩子"（改后重启高德生效）。 */
+    private void sendDbgFlags() {
+        try {
+            captureCurrent();
+            Intent i = new Intent(CTRL_ACTION);
+            i.setPackage(AMAP_PKG);
+            i.putExtra("CMD", "dbgflag");
+            i.putExtra("nolane", dbgNoLaneHook ? 1 : 0);
+            i.putExtra("nonavi", dbgNoNaviHook ? 1 : 0);
+            i.putExtra("noicon", dbgNoIconHook ? 1 : 0);
+            sendBroadcast(i);
+            status("已发送诊断设置（重启高德生效）：跳过车道=" + (dbgNoLaneHook ? "是" : "否")
+                    + "，跳过导航信号=" + (dbgNoNaviHook ? "是" : "否")
+                    + "，跳过图标映射=" + (dbgNoIconHook ? "是" : "否"));
         } catch (Throwable t) {
             status("发送失败：" + t);
         }

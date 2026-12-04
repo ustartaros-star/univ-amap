@@ -19,6 +19,7 @@ public final class NaviSignal {
     public static void onNativeNavi(int state) {
         try {
             DshLog.w("NaviSignal", state == 1 ? "start (native)" : "end (native)");
+            NativeBridge.crumb("J.NaviSig", state);
             if (state == 1) {
                 EtaBootstrap.onNaviStartNative();
             } else {

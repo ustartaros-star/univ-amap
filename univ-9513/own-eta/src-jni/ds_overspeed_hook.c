@@ -115,6 +115,7 @@ static void ovsBoolHookCommon(void *thiz, int value, int idx) {
         }
         g_ovsHmiVis[t->src] = v;
     }
+    dshCrumb("N.ovsBool", (t->kind << 4) | v);
     ovsLog("%s -> %d", t->name, v);
     ovsNotifyJava(t->kind, v, t->src);
 call_orig:

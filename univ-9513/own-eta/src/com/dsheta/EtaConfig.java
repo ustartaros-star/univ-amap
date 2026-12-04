@@ -111,6 +111,10 @@ final class EtaConfig {
     static volatile boolean vehAudio = true;   /* v271：车机导航音源桥（方案A实验） */
     /* 模拟器(houdini)下默认关闭 native 钩子；真车 ARM 自动启用。真车/模拟器可手动打开 */
     static volatile boolean nativeEnhance = false;
+    /* v299 诊断：临时关闭某些 native 钩子（改后重启高德生效） */
+    static volatile boolean dbgNoLaneHook = false;
+    static volatile boolean dbgNoNaviHook = false;
+    static volatile boolean dbgNoIconHook = false;
 
 
     private static volatile boolean loaded = false;
@@ -179,6 +183,9 @@ final class EtaConfig {
         redEdge = sp.getBoolean("redEdge", true);
         vehAudio = sp.getBoolean("vehAudio", true);
         nativeEnhance = sp.getBoolean("nativeEnhance", false);
+        dbgNoLaneHook = sp.getBoolean("dbgNoLaneHook", false);
+        dbgNoNaviHook = sp.getBoolean("dbgNoNaviHook", false);
+        dbgNoIconHook = sp.getBoolean("dbgNoIconHook", false);
             /* v263：默认值迁移——副屏超速红边、日夜跟随大灯 默认开启（仅迁移一次） */
             try {
                 if (!sp.getBoolean("defaultsV2", false)) {
@@ -240,6 +247,9 @@ final class EtaConfig {
                 .putFloat("instPitch", instPitch)
                 .putBoolean("redEdge", redEdge).putBoolean("vehAudio", vehAudio)
                 .putBoolean("nativeEnhance", nativeEnhance)
+                .putBoolean("dbgNoLaneHook", dbgNoLaneHook)
+                .putBoolean("dbgNoNaviHook", dbgNoNaviHook)
+                .putBoolean("dbgNoIconHook", dbgNoIconHook)
                     .commit();
             Log.w(TAG, "config saved");
         } catch (Throwable t) {
@@ -297,6 +307,15 @@ final class EtaConfig {
     static synchronized void applyViews(Context c, int inst, int main) {
         lvInst = clampInt(inst, 0, 20);
         lvMain = clampInt(main, 0, 17);
+        save(c);
+    }
+
+    /** v299 诊断：设置"跳过哪些 native 钩子"（改后重启高德生效）。 */
+    static synchronized void applyDbgFlags(Context c, boolean noLane,
+                                           boolean noNavi, boolean noIcon) {
+        dbgNoLaneHook = noLane;
+        dbgNoNaviHook = noNavi;
+        dbgNoIconHook = noIcon;
         save(c);
     }
 
@@ -395,6 +414,9 @@ final class EtaConfig {
         dnForce = true;
         dnStart = DEF_NIGHT_START;
         dnEnd = DEF_NIGHT_END;
+        dbgNoLaneHook = false;
+        dbgNoNaviHook = false;
+        dbgNoIconHook = false;
         save(c);
     }
 

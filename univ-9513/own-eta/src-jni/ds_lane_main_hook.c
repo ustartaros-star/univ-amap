@@ -75,6 +75,7 @@ static void laneLog(const char *fmt, ...) {
 }
 
 static void laneNotifyJava(int kind, int a, int b) {
+    dshCrumb("N.laneSig", kind * 10 + (a != 0 ? 1 : 0));
     if (g_laneVm == 0 || g_laneSinkCls == 0 || g_laneSinkMid == 0) {
         return;
     }

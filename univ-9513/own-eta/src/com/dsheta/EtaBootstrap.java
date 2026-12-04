@@ -111,6 +111,7 @@ public final class EtaBootstrap extends ContentProvider {
             lastDataAt = System.currentTimeMillis();
             MAIN.removeCallbacks(HIDE_TASK);
             Log.w(TAG, "native navi start");
+            NativeBridge.crumb("J.naviStart", 0);
             DshLog.w("NaviSignal", "navi start -> state active");
         } catch (Throwable ignore) {
         }
@@ -130,6 +131,7 @@ public final class EtaBootstrap extends ContentProvider {
                         SpeedLimitOverlay.hide();
                         ServiceAreaOverlay.hide();
                         Log.w(TAG, "native navi end -> cards hidden");
+                        NativeBridge.crumb("J.naviEnd", 0);
                         DshLog.w("NaviSignal", "native navi end -> cards hidden");
                     } catch (Throwable ignore) {
                     }
@@ -878,6 +880,15 @@ public final class EtaBootstrap extends ContentProvider {
                     + " state=" + NativeBridge.mainLaneState());
             return;
         }
+        if ("dbgflag".equals(cmd)) {
+            boolean noLane = intent.getIntExtra("nolane", EtaConfig.dbgNoLaneHook ? 1 : 0) != 0;
+            boolean noNavi = intent.getIntExtra("nonavi", EtaConfig.dbgNoNaviHook ? 1 : 0) != 0;
+            boolean noIcon = intent.getIntExtra("noicon", EtaConfig.dbgNoIconHook ? 1 : 0) != 0;
+            EtaConfig.applyDbgFlags(context, noLane, noNavi, noIcon);
+            Log.w(TAG, "dbgflag nolane=" + noLane + " nonavi=" + noNavi + " noicon=" + noIcon);
+            DshLog.w("Dbg", "flags nolane=" + noLane + " nonavi=" + noNavi
+                    + " noicon=" + noIcon + " (restart AMap to take effect)");
+        }
         if ("lanetree".equals(cmd)) {
             LaneBarOverlay.dumpLaneTree();
             Log.w(TAG, "lanetree dumped");
@@ -1475,6 +1486,9 @@ public final class EtaBootstrap extends ContentProvider {
             i.putExtra(EX_LANE_ALPHA, EtaConfig.laneAlpha);
             i.putExtra(EX_LANE_BG, EtaConfig.laneBg);
             i.putExtra(EX_LANE_FG, EtaConfig.laneFg);
+            i.putExtra("dbgNoLane", EtaConfig.dbgNoLaneHook);
+            i.putExtra("dbgNoNavi", EtaConfig.dbgNoNaviHook);
+            i.putExtra("dbgNoIcon", EtaConfig.dbgNoIconHook);
             i.putExtra("lampFollow", EtaConfig.dnLamp);
             i.putExtra("forceNight", EtaConfig.dnForce);
             i.putExtra("nightStart", EtaConfig.dnStart);

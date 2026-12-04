@@ -80,6 +80,7 @@ static void *naviSym(const char *name) {
 }
 
 static void naviStartHook(void *thiz, int naviType) {
+    dshCrumb("N.naviStart", naviType);
     naviLog("OnStartNavi type=%d", naviType);
     naviNotifyJava(1);
     if (g_naviStartTramp != 0) {
@@ -92,6 +93,7 @@ static void naviEndHook(void *thiz, int naviType) {
     /* 去重：同一时刻可能多处回调；500ms 内只通知一次 Java */
     if (now - g_naviLastEndMs > 500) {
         g_naviLastEndMs = now;
+        dshCrumb("N.naviEnd", naviType);
         naviLog("OnEndStopNavi type=%d", naviType);
         naviNotifyJava(0);
     }

@@ -881,3 +881,37 @@ B. 继续深挖原生：hook `libautonavi` 的 `hmi::CFillSAPAItem`（需离线�
 - 另：2026-12-04 晚车机两次崩溃（导航搜索时、到达结束导航语音未完卡死后），我方日志无 Java 堆栈；
   20:39 那次所在包不含本试验代码 → 与本试验无直接证据关联；待 AMap 崩溃堆栈进一步定位。
 
+## v302：车机崩溃根因修复（IconMap 钩子 ABI）— 2026-12-04 深夜
+
+### 根因
+- 今天上午 v276–v287 加入的「导航卡图标映射」钩子，把 `libCommon` 里的
+  `GuideInfoCard::GetOfflineManeuverIcon(int icon, int roundabout, int& resId)`
+  （**静态函数**：x0=icon, w1=roundabout, x2=&resId）误按成员函数转发
+  `(this, icon, roundabout, out)` → x2 变成 roundabout、x3 变成垃圾；
+  原函数在 +0x8C 执行 `str w9,[x20]`（x20=x2）时必崩。
+- 触发时机：导航卡图标刷新（导航开始/结束、到达目的地、立即到达场景）。
+- 证据：高德自带 DumpCrash 的 native 堆栈
+  `#00 libCommon GetOfflineManeuverIcon+140 ← #01 libdsheta iconCommon+64 ← #02 libCommon UpdateManeuverIconData+1384`
+  （线程 gframe.qworker / MainScreen）。
+- 昨晚 v274 没有该钩子，故没有此问题；v298/v297（含全部上午改动）均有。
+
+### 修复
+- `ds_iconmap.c`：改为静态 ABI 原样转发 x0/x1/x2，转发后只读 `*(int*)x2` 记录结果；
+  `GuideInfoCard` / `GuideBaseInfoCard` 两处都修。
+- 顺带修复诊断转储：app 私有目录落盘回退、maps 流式解析、崩溃后强制终止（避免线程假活）。
+
+### 诊断能力（v299 起保留，默认不影响功能）
+- `native crash` 转储：`/sdcard/nvalogs/crash_native.log` 或
+  `/data/data/com.autonavi.amapauto/files/crash_native.log`
+  （信号/fault/线程/pc 库+偏移/最近 96 条面包屑）；
+- 调参 v44「诊断：崩溃排查」可 A/B 跳过车道/导航信号/图标映射钩子（`CMD=dbgflag`）；
+- 高德自身崩溃报告（含 native backtrace）：
+  `/sdcard/Android/data/com.autonavi.amapauto/files/amapauto9/Log/dumpcrash/`。
+
+### 验证（模拟器）
+- 同一调用路径（`GuideInfoCard icon=55`，gframe worker 线程）：修复前必崩，v302 正常返回；
+- 导航开始/近目的地/远目的地多轮测试 pid 稳定、无 IconMap 相关崩溃；
+- 人为 SIGSEGV 验证：转储文件写出、进程正常终止（后又自动拉起）；
+- 模拟器仍有偶发高德插件加载崩溃（`libautonavi SetMixLibraryPath ← CGUIPluginLoader::loadPlugin`），
+  属 houdini 环境问题，与本模块无关。
+
