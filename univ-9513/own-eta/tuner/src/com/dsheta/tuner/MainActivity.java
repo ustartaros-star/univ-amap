@@ -1,5 +1,7 @@
 package com.dsheta.tuner;
 
+/* v45: 车道条更名"车道指引"；「恢复默认」一键恢复车道指引全部默认 */
+
 /* v44: 其它设置新增「诊断：崩溃排查」面板（跳过 native 钩子 A/B） */
 
 /* v40: 限速/服务区面板颜色滑杆实时刷新预览块 */
@@ -42,11 +44,11 @@ public class MainActivity extends Activity {
     private static final String CMP_ETA = "ETA";
     private static final String CMP_NAV = "导航卡";
     private static final String CMP_LIM = "限速道路";
-    private static final String CMP_LANE = "车道条";
+    private static final String CMP_LANE = "车道指引";
     private static final String CMP_OTHER = "其它设置";
     private static final String CMP_SRV = "服务区";
 
-    private static final String[] CMP_NAMES = {"ETA", "导航卡", "服务区", "限速道路", "车道条", "其它设置"};
+    private static final String[] CMP_NAMES = {"ETA", "导航卡", "服务区", "限速道路", "车道指引", "其它设置"};
     private static final boolean[] CMP_ENABLED = {true, true, true, true, true, true};
 
     private String selected = CMP_ETA;
@@ -81,7 +83,7 @@ public class MainActivity extends Activity {
     private int laneAlpha = 255;
     private boolean laneBgCustom = false;
     private int laneBgR = 30, laneBgG = 99, laneBgB = 216;
-    /* v39：车道条前景色（箭头/分隔线，巡航与导航共用） */
+    /* v39：车道指引前景色（箭头/分隔线，巡航与导航共用） */
     private int laneFgR = 255, laneFgG = 255, laneFgB = 255;
     private android.widget.CheckBox cbLaneShow, cbLaneBg;
     private boolean dnLamp = true;   /* 默认开启：跟随大灯 */
@@ -380,7 +382,7 @@ public class MainActivity extends Activity {
         dbgHint.setPadding(0, dp(2), 0, dp(8));
         dbgBox.addView(dbgHint);
         cbDbgNoLane = new android.widget.CheckBox(this);
-        cbDbgNoLane.setText("跳过车道硬信号钩子（车道条改回内容驱动显隐）");
+        cbDbgNoLane.setText("跳过车道硬信号钩子（车道指引改回内容驱动显隐）");
         cbDbgNoLane.setChecked(dbgNoLaneHook);
         cbDbgNoLane.setTextColor(0xFFE0E6F0);
         dbgBox.addView(cbDbgNoLane);
@@ -623,7 +625,7 @@ public class MainActivity extends Activity {
     private void buildLaneContent() {
         TextView hint = text("副屏车道指引条：巡航与导航统一使用自绘卡样式（圆角底色 + 等宽车道箭头），"
                         + "位置 / 缩放 / 透明度 / 背景色 / 前景色共用一套配置，应用后立即生效。\n"
-                        + "（巡航不再复制主屏车道面板；原生副屏车道条已关闭，避免重复显示。）",
+                        + "（巡航不再复制主屏车道面板；原生副屏车道指引条已关闭，避免重复显示。）",
                 13, 0xFF8A93A0, false);
         hint.setPadding(0, dp(4), 0, dp(10));
         contentBox.addView(hint);
@@ -637,7 +639,7 @@ public class MainActivity extends Activity {
         sbScale = addSliderRow(panelPos, "缩放（%）", SCALE_MIN, SCALE_MAX, tvScale);
 
         cbLaneShow = new android.widget.CheckBox(this);
-        cbLaneShow.setText("显示车道条");
+        cbLaneShow.setText("显示车道指引");
         cbLaneShow.setChecked(laneShow);
         cbLaneShow.setTextColor(0xFFE0E6F0);
         panelPos.addView(cbLaneShow);
@@ -725,14 +727,25 @@ public class MainActivity extends Activity {
                 query();
             }
         }), rowParams());
-        buttons.addView(button("恢复默认背景", new View.OnClickListener() {
+        buttons.addView(button("恢复默认", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                /* v45：一键恢复车道指引全部默认（与 EtaConfig DEF_LANE_* 一致） */
+                laneShow = true;
+                laneX = 900;
+                laneY = 97;
+                laneScale = 1f;
+                laneAlpha = 255;
                 laneBgCustom = false;
-                if (cbLaneBg != null) {
-                    cbLaneBg.setChecked(false);
-                }
-                sendCfg("apply");
+                laneBgR = 30;
+                laneBgG = 99;
+                laneBgB = 216;
+                laneFgR = 255;
+                laneFgG = 255;
+                laneFgB = 255;
+                refreshSliders();
+                sendLaneCfg();
+                status("已恢复车道指引全部默认设置");
             }
         }), rowParams());
         contentBox.addView(buttons);
@@ -1593,6 +1606,27 @@ public class MainActivity extends Activity {
     private void status(String s) {
         if (tvStatus != null) {
             tvStatus.setText(s);
+        }
+    }
+
+    /** v45：只下发车道指引相关字段（其它组件不受影响）。 */
+    private void sendLaneCfg() {
+        try {
+            Intent i = new Intent(CTRL_ACTION);
+            i.setPackage(AMAP_PKG);
+            i.putExtra("CMD", "apply");
+            i.putExtra("laneShow", laneShow);
+            i.putExtra("laneX", laneX);
+            i.putExtra("laneY", laneY);
+            i.putExtra("laneScale", laneScale);
+            i.putExtra("laneAlpha", laneAlpha);
+            i.putExtra("laneBg", laneBgCustom
+                    ? (0xFF000000 | (laneBgR << 16) | (laneBgG << 8) | laneBgB) : 0);
+            i.putExtra("laneFg", 0xFF000000 | (laneFgR << 16) | (laneFgG << 8) | laneFgB);
+            sendBroadcast(i);
+            status("已发送：车道指引默认设置");
+        } catch (Throwable t) {
+            status("发送失败：" + t);
         }
     }
 
