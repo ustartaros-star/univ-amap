@@ -138,6 +138,14 @@ public final class EtaBootstrap extends ContentProvider {
         } catch (Throwable ignore) {
         }
     }
+    /** v296：把持久化的「路况细条隐藏」设置下发 native（native 钩子装好后会自动应用）。 */
+    private static void applyCvBarStartup() {
+        try {
+            NativeBridge.setCvBarForce(EtaConfig.cvBarOn ? EtaConfig.cvBarHeight : -1);
+        } catch (Throwable ignore) {
+        }
+    }
+
     /** 供 base 层 smali 在 Application 初始化早期调用：加载 native 库并装视野钩子。 */
     public static void ensureLoaded() {
         try {
@@ -164,6 +172,7 @@ public final class EtaBootstrap extends ContentProvider {
         } catch (Throwable ignore) {
         }
                 EtaConfig.load(ctx);
+                applyCvBarStartup();   /* v296 */
                 ensureReceiver(ctx);
                 try {
                     String svgDir = ctx.getFilesDir().getAbsolutePath() + "/dsh_svg";
@@ -878,6 +887,15 @@ public final class EtaBootstrap extends ContentProvider {
                     + " state=" + NativeBridge.mainLaneState());
             return;
         }
+        if ("cvbar".equals(cmd)) {
+            boolean on = intent.getIntExtra("on", EtaConfig.cvBarOn ? 1 : 0) != 0;
+            int h = intent.getIntExtra("h", EtaConfig.cvBarHeight);
+            EtaConfig.applyCvBar(context, on, h);
+            NativeBridge.setCvBarForce(on ? EtaConfig.cvBarHeight : -1);
+            Log.w(TAG, "cvbar on=" + on + " h=" + EtaConfig.cvBarHeight + " -> force="
+                    + (on ? EtaConfig.cvBarHeight : -1));
+            DshLog.w("CvBar", "cmd on=" + on + " h=" + EtaConfig.cvBarHeight);
+        }
         if ("lanetree".equals(cmd)) {
             LaneBarOverlay.dumpLaneTree();
             Log.w(TAG, "lanetree dumped");
@@ -1475,6 +1493,8 @@ public final class EtaBootstrap extends ContentProvider {
             i.putExtra(EX_LANE_ALPHA, EtaConfig.laneAlpha);
             i.putExtra(EX_LANE_BG, EtaConfig.laneBg);
             i.putExtra(EX_LANE_FG, EtaConfig.laneFg);
+            i.putExtra("cvBarOn", EtaConfig.cvBarOn);
+            i.putExtra("cvBarHeight", EtaConfig.cvBarHeight);
             i.putExtra("lampFollow", EtaConfig.dnLamp);
             i.putExtra("forceNight", EtaConfig.dnForce);
             i.putExtra("nightStart", EtaConfig.dnStart);

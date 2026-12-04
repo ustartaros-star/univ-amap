@@ -111,6 +111,11 @@ final class EtaConfig {
     static volatile boolean vehAudio = true;   /* v271：车机导航音源桥（方案A实验） */
     /* 模拟器(houdini)下默认关闭 native 钩子；真车 ARM 自动启用。真车/模拟器可手动打开 */
     static volatile boolean nativeEnhance = false;
+    /* v296 试验：隐藏仪表全屏导航右侧全程路况细条（CrossView 进度条高度） */
+    static final boolean DEF_CV_BAR_ON = true;
+    static final int DEF_CV_BAR_HEIGHT = 1;   /* 1px=视觉等同隐藏，且避免 HMI 用高度做除数 */
+    static volatile boolean cvBarOn = DEF_CV_BAR_ON;
+    static volatile int cvBarHeight = DEF_CV_BAR_HEIGHT;
 
 
     private static volatile boolean loaded = false;
@@ -179,6 +184,8 @@ final class EtaConfig {
         redEdge = sp.getBoolean("redEdge", true);
         vehAudio = sp.getBoolean("vehAudio", true);
         nativeEnhance = sp.getBoolean("nativeEnhance", false);
+        cvBarOn = sp.getBoolean("cvBarOn", DEF_CV_BAR_ON);
+        cvBarHeight = clampInt(sp.getInt("cvBarHeight", DEF_CV_BAR_HEIGHT), 0, 40);
             /* v263：默认值迁移——副屏超速红边、日夜跟随大灯 默认开启（仅迁移一次） */
             try {
                 if (!sp.getBoolean("defaultsV2", false)) {
@@ -240,6 +247,8 @@ final class EtaConfig {
                 .putFloat("instPitch", instPitch)
                 .putBoolean("redEdge", redEdge).putBoolean("vehAudio", vehAudio)
                 .putBoolean("nativeEnhance", nativeEnhance)
+                .putBoolean("cvBarOn", cvBarOn)
+                .putInt("cvBarHeight", cvBarHeight)
                     .commit();
             Log.w(TAG, "config saved");
         } catch (Throwable t) {
@@ -297,6 +306,13 @@ final class EtaConfig {
     static synchronized void applyViews(Context c, int inst, int main) {
         lvInst = clampInt(inst, 0, 20);
         lvMain = clampInt(main, 0, 17);
+        save(c);
+    }
+
+    /** v296 试验：仪表全程路况细条隐藏（CrossView 进度条高度）。 */
+    static synchronized void applyCvBar(Context c, boolean on, int h) {
+        cvBarOn = on;
+        cvBarHeight = clampInt(h, 0, 40);
         save(c);
     }
 
@@ -395,6 +411,8 @@ final class EtaConfig {
         dnForce = true;
         dnStart = DEF_NIGHT_START;
         dnEnd = DEF_NIGHT_END;
+        cvBarOn = DEF_CV_BAR_ON;
+        cvBarHeight = DEF_CV_BAR_HEIGHT;
         save(c);
     }
 
