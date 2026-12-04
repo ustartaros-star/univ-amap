@@ -460,22 +460,6 @@ final class NativeBridge {
         return avail;
     }
 
-    /* v296 试验：仪表全程路况细条隐藏（CrossView 进度条高度，-1=恢复原生） */
-    private static native void nativeSetCvBarForce(int v);
-
-    /** v296 试验：设置/清除路况细条强制高度。 */
-    static void setCvBarForce(int v) {
-        try {
-            if (!ensure()) {
-                return;
-            }
-            nativeSetCvBarForce(v);
-            Log.w(TAG, "cvbar force=" + v);
-        } catch (Throwable t) {
-            Log.w(TAG, "setCvBarForce failed", t);
-        }
-    }
-
     /** 安装 SAPA 数据钩子；dumpPath 为落盘文件路径。 */
     static boolean installSapaHook(String dumpPath) {
         if (!ensure()) {

@@ -867,27 +867,17 @@ B. 继续深挖原生：hook `libautonavi` 的 `hmi::CFillSAPAItem`（需离线�
 - 说明：主屏限速卡另有紧凑变体（同高同圈、路名约 13px、卡宽 ~156，见于路线全览/非引导状态），
   本版按导航引导态常规卡片对齐，暂未适配紧凑态。
 
-## v296/v297 + 调参 v42：隐藏仪表「全程路况细条」车机试验包 — 2026-12-04
+## 记录：全程路况细条隐藏试验（失败，代码已移除）— 2026-12-04
 
-### 背景（逆向确认）
-- 真车只有**仪表全屏导航（Mode2）**时右侧才出现细长「全程路况条」；模拟器副屏是 Mode1（小窗），所以看不到。
-- 细条 = Mode2 时 CrossView 的进度条，厚度由
-  `hsl::MultiScreenService::SetCrossViewProgressBarHeight(MapEngineID, int)`（libhsl 导出符号 `0xc98324`）控制。
-
-### 实现
-- `ds_lane_main_hook.c` 新增钩子 `msCvProgressHeight`：HMI 一旦设置该高度，就强制改成配置值；
-  安装钩子后再主动下发一次（防止 HMI 在钩子安装前已设过）。
-- 配置 `EtaConfig.cvBarOn / cvBarHeight`（默认开、1px），持久化；广播
-  `CMD=cvbar --ei on 1 --ei h 1`（h 0~20，0=完全隐藏；on 0=恢复原生并重新下发实测典型高度 10）。
-- 调参 v42「其它设置 → 仪表全程路况细条（实验）」：开关 + 强制厚度滑杆 + 应用。
-- 日志关键字 `CVBAR`（DshLane / nvalogs）：真车应出现 `CVBAR engine=5 orig=10 -> 1`。
-
-### 验证（模拟器）
-- `hook[12] msCvProgressHeight` 安装成功；启动 `CVBAR set force -1 -> 1` + `apply now h=1`；
-- 调参/广播 A/B：关 → `apply now h=10` 恢复；开 → 强制 1；过程无崩溃；
-- 模拟器看不到该细条（Mode1），**隐藏效果只能真车验证**。
-
-### 后续
-- 真车验证成功 → 做「自绘全程路况条」（数据源已验证：`AndroidProtocolExe.sendTmcSegment(TmcSegmentData)`，
-  含分段 status/percent/distance 与总/剩余/已行驶距离、时间）。
+- 假设：真车仪表全屏导航（Mode2）右侧细长全程路况条 = CrossView 进度条，
+  厚度由 `hsl::MultiScreenService::SetCrossViewProgressBarHeight`（libhsl `0xc98324`）控制；
+- 试验（v297/调参 v42）：在该函数上装钩子强制高度（0~20 可调）+ 启动主动下发；
+- 真车实测：钩子确实被 HMI 调用（日志 `CVBAR engine=5 orig=10 -> 1`），但**可见细条完全没变化**
+  （0/1/加宽都无效）→ 该 API 控制的不是这条可见细条，方案无效；
+- 已全部移除（v298 = v293 基线，调参 v43 = v40 基线），记录见交付目录
+  《全程路况细条隐藏-试验失败与移除记录-2026-12-04.md》；
+- 遗留：若以后要做，需 HMI 控件级隐藏（重新定位 `pb_navi_progress_bar`/GuideInfoCard 内部子控件）；
+  自绘数据链路（`AndroidProtocolExe.sendTmcSegment`，分段 status/percent/distance + 总/剩余/已行驶）已验证可用。
+- 另：2026-12-04 晚车机两次崩溃（导航搜索时、到达结束导航语音未完卡死后），我方日志无 Java 堆栈；
+  20:39 那次所在包不含本试验代码 → 与本试验无直接证据关联；待 AMap 崩溃堆栈进一步定位。
 

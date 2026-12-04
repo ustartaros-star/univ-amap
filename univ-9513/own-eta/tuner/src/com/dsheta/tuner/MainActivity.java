@@ -1,7 +1,5 @@
 package com.dsheta.tuner;
 
-/* v41: 其它设置新增「仪表全程路况细条（实验）」隐藏开关 */
-
 /* v40: 限速/服务区面板颜色滑杆实时刷新预览块 */
 
 import android.app.Activity;
@@ -103,12 +101,6 @@ public class MainActivity extends Activity {
     private float instPitch = -1f;
     private boolean redEdge = true;
     private android.widget.CheckBox cbRedEdge;
-    /* v41：仪表全程路况细条（实验） */
-    private boolean cvBarOn = true;
-    private int cvBarHeight = 1;
-    private android.widget.CheckBox cbCvBar;
-    private SeekBar sbCvBarHeight;
-    private TextView tvCvBarHeight;
     private android.widget.CheckBox cbInstLock;
     private SeekBar sbInstLevel, sbInstPitch;
     private TextView tvInstLevel, tvInstPitch;
@@ -170,8 +162,6 @@ public class MainActivity extends Activity {
         instLock = intent.getBooleanExtra("instLock", instLock);
         instPitch = intent.getFloatExtra("instPitch", instPitch);
         redEdge = intent.getBooleanExtra("redEdge", redEdge);
-        cvBarOn = intent.getBooleanExtra("cvBarOn", cvBarOn);
-        cvBarHeight = intent.getIntExtra("cvBarHeight", cvBarHeight);
         laneShow = intent.getBooleanExtra("laneShow", laneShow);
         laneX = intent.getIntExtra("laneX", laneX);
         laneY = intent.getIntExtra("laneY", laneY);
@@ -342,15 +332,6 @@ public class MainActivity extends Activity {
             if (cbRedEdge != null) {
                 cbRedEdge.setChecked(redEdge);
             }
-            if (cbCvBar != null) {
-                cbCvBar.setChecked(cvBarOn);
-            }
-            if (sbCvBarHeight != null) {
-                sbCvBarHeight.setProgress(Math.max(0, Math.min(20, cvBarHeight)));
-            }
-            if (tvCvBarHeight != null) {
-                tvCvBarHeight.setText(String.valueOf(cvBarHeight));
-            }
         tvInstLevel = new TextView(this);
         sbInstLevel = addSliderRow(instLockBox, "副屏比例尺级别（0~20，引擎上限20）", 0, 20, tvInstLevel);
         tvInstPitch = new TextView(this);
@@ -369,53 +350,6 @@ public class MainActivity extends Activity {
         cbRedEdge.setTextColor(0xFFE0E6F0);
         redEdgeBox.addView(cbRedEdge);
         contentBox.addView(redEdgeBox);
-
-        /* ---- v41 实验：仪表全程路况细条（全屏导航右侧竖条） ---- */
-        LinearLayout cvBox = groupBox("仪表全程路况细条（实验）");
-        TextView cvHint = text("全屏导航时仪表右侧那条细长全程路况条由高德原生绘制；"
-                + "勾选并应用后会尝试把它隐藏/压薄（右侧\"现在/剩余全程\"卡片保留）。\n"
-                + "0=完全隐藏；1~10=保留很薄的条；不勾选=恢复原生。需要重启高德或重新进入导航生效。",
-                13, 0xFF9FB3C8, false);
-        cvHint.setPadding(0, dp(2), 0, dp(8));
-        cvBox.addView(cvHint);
-        cbCvBar = new android.widget.CheckBox(this);
-        cbCvBar.setText("隐藏仪表全程路况细条（实验，默认开，厚度 1px）");
-        cbCvBar.setChecked(cvBarOn);
-        cbCvBar.setTextColor(0xFFE0E6F0);
-        cvBox.addView(cbCvBar);
-        tvCvBarHeight = new TextView(this);
-        sbCvBarHeight = addSliderRow(cvBox, "强制厚度（px，0=完全隐藏；1=默认，视觉等同隐藏）", 0, 20, tvCvBarHeight);
-        sbCvBarHeight.setProgress(Math.max(0, Math.min(20, cvBarHeight)));
-        tvCvBarHeight.setText(String.valueOf(cvBarHeight));
-        sbCvBarHeight.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                cvBarHeight = progress;
-                if (tvCvBarHeight != null) {
-                    tvCvBarHeight.setText(String.valueOf(progress));
-                }
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-            }
-        });
-        Button bCv = button("应用路况条设置", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                cvBarOn = cbCvBar != null && cbCvBar.isChecked();
-                sendCvBarCfg();
-            }
-        });
-        LinearLayout.LayoutParams cvBp = new LinearLayout.LayoutParams(
-                dp(420), LinearLayout.LayoutParams.WRAP_CONTENT);
-        cvBp.setMargins(0, dp(6), 0, dp(2));
-        cvBox.addView(bCv, cvBp);
-        contentBox.addView(cvBox);
 
         /* ---- 主屏视野锁定：固定比例尺/俯仰角（导航中不被自适应缩放拉回） ---- */
         LinearLayout viewLockBox = groupBox("主屏视野锁定（固定比例尺/俯仰角）");
@@ -555,8 +489,6 @@ public class MainActivity extends Activity {
                 instLock = false;
                 instPitch = -1f;
                 redEdge = true;
-                cvBarOn = true;
-                cvBarHeight = 0;
                 viewLock = false;
                 refreshSliders();
                 sendCfg("views");
@@ -805,9 +737,6 @@ public class MainActivity extends Activity {
         tvStatus = null;
         cbLaneShow = cbLaneBg = null;
         cbDnLamp = cbDnForce = null;
-        cbCvBar = null;
-        sbCvBarHeight = null;
-        tvCvBarHeight = null;
         btnNightStart = btnNightEnd = null;
 
         TextView title = text(selected, 24, 0xFFFFFFFF, true);
@@ -1299,12 +1228,6 @@ public class MainActivity extends Activity {
             if (cbRedEdge != null) {
                 redEdge = cbRedEdge.isChecked();
             }
-            if (cbCvBar != null) {
-                cvBarOn = cbCvBar.isChecked();
-            }
-            if (sbCvBarHeight != null) {
-                cvBarHeight = sbCvBarHeight.getProgress();
-            }
                 instLevel = sbInstLevel.getProgress();
                 mapScale = instLevel;
             }
@@ -1692,22 +1615,6 @@ public class MainActivity extends Activity {
             status("已发送：副屏视野锁定 " + (instLock ? "开" : "关")
                     + "，级别 " + instLevel
                     + "，俯仰 " + (instPitch < 0 ? "不强制" : String.valueOf(instPitch)));
-        } catch (Throwable t) {
-            status("发送失败：" + t);
-        }
-    }
-
-    /** v41：下发仪表全程路况细条隐藏设置。 */
-    private void sendCvBarCfg() {
-        try {
-            captureCurrent();
-            Intent i = new Intent(CTRL_ACTION);
-            i.setPackage(AMAP_PKG);
-            i.putExtra("CMD", "cvbar");
-            i.putExtra("on", cvBarOn ? 1 : 0);
-            i.putExtra("h", cvBarHeight);
-            sendBroadcast(i);
-            status("已发送：路况细条 " + (cvBarOn ? ("隐藏/厚度=" + cvBarHeight) : "恢复原生"));
         } catch (Throwable t) {
             status("发送失败：" + t);
         }

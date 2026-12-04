@@ -33,9 +33,6 @@
 #define LANE_CRUISE_SHOW         0x6dc664UL
 #define LANE_CRUISE_HIDE         0x6dc328UL
 #define LANE_HSL_NOTIFY          0xa0ea40UL
-/* v296 试验：CrossView 进度条（仪表全程路况细条）高度 */
-#define MS_CV_PROGRESS_HEIGHT     0xc98324UL
-#define MS_GET_INSTANCE           0xc96cbcUL
 
 #define LANE_HOOK_MAX 40
 
@@ -365,52 +362,6 @@ static void *dlopenNoLoad(const char *name) {
     return h;
 }
 
-/* ---------- v296 试验：仪表全程路况细条（CrossView 进度条）隐藏 ---------- */
-static volatile int g_cvBarForce = -1;   /* -1=恢复原生；>=0=强制高度 */
-static volatile int g_cvBarHits = 0;
-static volatile int g_cvBarLogs = 0;
-static void (*g_tramp_cvBarHeight)(void *, int, int) = 0;
-
-__attribute__((noinline))
-static void laneCvBarHeightHook(void *thiz, int engine, int height) {
-    int force = g_cvBarForce;
-    if (force >= 0) {
-        __sync_add_and_fetch(&g_cvBarHits, 1);
-        if (g_cvBarLogs < 30) {
-            g_cvBarLogs++;
-            laneLog("CVBAR engine=%d orig=%d -> %d hits=%d", engine, height, force,
-                    g_cvBarHits);
-        }
-        height = force;
-    }
-    if (g_tramp_cvBarHeight != 0) {
-        g_tramp_cvBarHeight(thiz, engine, height);
-    }
-}
-
-/* 立即下发一次（避免 HMI 在钩子安装前已经设过高度） */
-static void laneCvBarSetNow(int h) {
-    uintptr_t hbase = libBase("libhsl.so");
-    if (hbase == 0) {
-        return;
-    }
-    void *(*getInst)(void) = (void *(*)(void)) (hbase + MS_GET_INSTANCE);
-    void *inst = getInst();
-    if (inst == 0) {
-        return;
-    }
-    void (*setH)(void *, int, int) =
-            (void (*)(void *, int, int)) (hbase + MS_CV_PROGRESS_HEIGHT);
-    setH(inst, 5, h);   /* engine 5 = 仪表大屏（真车/模拟器均为 5） */
-    laneLog("CVBAR apply now h=%d engine=5", h);
-}
-
-static void laneCvBarApplyNow(void) {
-    if (g_cvBarForce >= 0) {
-        laneCvBarSetNow(g_cvBarForce);
-    }
-}
-
 static int installMainLaneHooks(void) {
     if (g_laneHookInstalled) {
         return 1;
@@ -493,12 +444,6 @@ static int installMainLaneHooks(void) {
             g_tramp_hslNotify = g_laneHooks[g_laneHookCount - 1].tramp;
             ok++;
         }
-        if (laneHookPatch((void *) (hbase + MS_CV_PROGRESS_HEIGHT),
-                          (void *) laneCvBarHeightHook, "msCvProgressHeight")) {
-            g_tramp_cvBarHeight = g_laneHooks[g_laneHookCount - 1].tramp;
-            ok++;
-        }
-        laneCvBarApplyNow();
     }
 
     g_laneHookInstalled = ok > 0 ? 1 : 0;
@@ -588,20 +533,4 @@ Java_com_dsheta_NativeBridge_nativeDumpLaneData(JNIEnv *env, jclass clazz, jstri
     laneLog("dumpLaneData -> %s recs=%d", p, written);
     (*env)->ReleaseStringUTFChars(env, path, p);
     return written;
-}
-
-/* v296 试验：设置/清除仪表全程路况细条强制高度（-1=恢复原生） */
-JNIEXPORT void JNICALL
-Java_com_dsheta_NativeBridge_nativeSetCvBarForce(JNIEnv *env, jclass clazz, jint v) {
-    (void) env;
-    (void) clazz;
-    int old = g_cvBarForce;
-    g_cvBarForce = (v >= 0) ? (int) v : -1;
-    laneLog("CVBAR set force %d -> %d", old, g_cvBarForce);
-    if (g_cvBarForce >= 0) {
-        laneCvBarApplyNow();
-    } else {
-        /* 恢复原生：以实测典型高度 10 重新下发一次，方便调参勾/去掉立刻 A/B */
-        laneCvBarSetNow(10);
-    }
 }
