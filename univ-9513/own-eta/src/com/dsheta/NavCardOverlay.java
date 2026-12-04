@@ -36,13 +36,16 @@ final class NavCardOverlay {
     private static String distText = "";
     private static String roadText = "";
     private static String nextDistText = "";
+    private static String mainAddText = "";
+    private static String nextAddText = "";
     private static String nextRoadText = "";
 
     private NavCardOverlay() {
     }
 
     static void update(Context appCtx, String dist, String road, int icon,
-                       String nextDist, String nextRoad, int nextIcon) {
+                       String mainAdd, String nextDist, String nextRoad, int nextIcon,
+                       String nextAdd) {
         try {
             Context ctx = appCtx == null ? appContext : appCtx;
             if (ctx == null) {
@@ -53,6 +56,8 @@ final class NavCardOverlay {
             roadText = road == null ? "" : road;
             nextDistText = nextDist == null ? "" : nextDist;
             nextRoadText = nextRoad == null ? "" : nextRoad;
+            mainAddText = mainAdd == null ? "" : mainAdd;
+            nextAddText = nextAdd == null ? "" : nextAdd;
             if (icon != mainCode) {
                 mainCode = TurnIcons.convert(icon);
             }
@@ -79,6 +84,8 @@ final class NavCardOverlay {
         // 高德没有下下段预测时，整行隐藏。
         final Bitmap next = (nextCode > 0 && nextDistText.length() > 0)
                 ? TurnIcons.bitmap(ctx, nextCode) : null;
+        final Bitmap mainAddBmp = TurnIcons.bitmapFromValue(ctx, mainAddText);
+        final Bitmap nextAddBmp = TurnIcons.bitmapFromValue(ctx, nextAddText);
         final String nextDist = next == null ? "" : nextDistText;
         final String nextRoad = next == null ? "" : nextRoadText;
         v.post(new Runnable() {
@@ -90,7 +97,9 @@ final class NavCardOverlay {
                 }
                 vv.setData(distText, roadText, nextDist, nextRoad);
                 vv.setMainIcon(main);
+                vv.setMainAddIcon(mainAddBmp);
                 vv.setNextIcon(next);
+                vv.setNextAddIcon(nextAddBmp);
                 vv.setVisibility(View.VISIBLE);
             }
         });

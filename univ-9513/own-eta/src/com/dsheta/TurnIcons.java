@@ -84,6 +84,46 @@ final class TurnIcons {
         }
         return c;
     }
+    /** 解析广播里的 addIcon / nextNextAddIcon 字符串：可能是 "sou21"、"sou21_night"、数字码，或逗号分隔。 */
+    static Bitmap bitmapFromValue(Context ctx, String value) {
+        if (ctx == null || value == null) {
+            return null;
+        }
+        String v = value.trim();
+        if (v.length() == 0) {
+            return null;
+        }
+        String first = v.split("[,;|\\[\\]]")[0].trim();
+        if (first.length() == 0) {
+            return null;
+        }
+        try {
+            int resId = ctx.getResources().getIdentifier(first, "drawable", ctx.getPackageName());
+            if (resId != 0) {
+                return BitmapFactory.decodeResource(ctx.getResources(), resId);
+            }
+        } catch (Throwable ignore) {
+        }
+        try {
+            int code = Integer.parseInt(first);
+            Bitmap b = bitmap(ctx, convert(code));
+            if (b != null) {
+                return b;
+            }
+        } catch (Throwable ignore) {
+        }
+        try {
+            String cand = first.startsWith("sou") ? first : ("sou" + first);
+            int resId = ctx.getResources().getIdentifier(cand, "drawable", ctx.getPackageName());
+            if (resId != 0) {
+                return BitmapFactory.decodeResource(ctx.getResources(), resId);
+            }
+        } catch (Throwable ignore) {
+        }
+        Log.w(TAG, "addIcon unresolved: '" + value + "'");
+        return null;
+    }
+
     static synchronized Bitmap bitmap(Context ctx, int code) {
         if (ctx == null || code < 0) {
             return null;

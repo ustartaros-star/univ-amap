@@ -30,10 +30,13 @@ final class NavCardView extends View {
     private String nextRoadText = "";
     private Bitmap mainIcon;
     private Bitmap nextIcon;
+    private Bitmap mainAddIcon;
+    private Bitmap nextAddIcon;
     private float scale = 1f;
     private int fgColor = Color.WHITE;
     private int bgColor = Color.argb(238, 4, 4, 6);
     private final Paint iconPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint iconPaintAdd = new Paint(Paint.FILTER_BITMAP_FLAG);
 
     NavCardView(Context c) {
         super(c);
@@ -46,6 +49,8 @@ final class NavCardView extends View {
         pNext.setColor(fgColor);
         pNext.setAntiAlias(true);
         applyTextSizes();
+        iconPaintAdd.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                0xFF8C8C8C, android.graphics.PorterDuff.Mode.SRC_IN));
     }
 
     private void applyTextSizes() {
@@ -125,6 +130,26 @@ final class NavCardView extends View {
         invalidate();
     }
 
+    /** 第一行附加（备选）图标：灰色，与主屏"备选方向"一致。 */
+    void setMainAddIcon(Bitmap b) {
+        if (b == mainAddIcon) {
+            return;
+        }
+        mainAddIcon = b;
+        requestLayout();
+        invalidate();
+    }
+
+    /** 第二行附加（备选）图标：灰色。 */
+    void setNextAddIcon(Bitmap b) {
+        if (b == nextAddIcon) {
+            return;
+        }
+        nextAddIcon = b;
+        requestLayout();
+        invalidate();
+    }
+
     private float hPad() {
         return dp(13f * scale);
     }
@@ -155,9 +180,21 @@ final class NavCardView extends View {
         float vp = vPad();
         float is = mainIconSize();
         float textW = Math.max(pDist.measureText(distText), pRoad.measureText(roadText));
-        float row1W = (mainIcon != null ? is + iconGap() : 0) + textW;
+        float addMainSize = is * 0.82f;
+        float addNextSize = nextIconSize() * 1.15f;
+        float row1IconW = 0;
+        if (mainAddIcon != null) {
+            row1IconW += addMainSize + iconGap() * 0.6f;
+        }
+        if (mainIcon != null) {
+            row1IconW += is + iconGap();
+        }
+        float row1W = row1IconW + textW;
 
         float row2W = 0;
+        if (nextAddIcon != null) {
+            row2W += addNextSize + dp(4f * scale);
+        }
         if (nextIcon != null) {
             row2W += nextIconSize() + dp(6f * scale);
         }
@@ -167,8 +204,8 @@ final class NavCardView extends View {
         }
 
         float row1H = Math.max(mainIcon != null ? is : 0, dp(33f * scale));
-        float row2H = nextIcon != null
-                ? Math.max(nextIconSize(), pNext.getTextSize())
+        float row2H = (nextIcon != null || nextAddIcon != null)
+                ? Math.max(Math.max(nextIconSize(), addNextSize), pNext.getTextSize())
                 : (nextDistText.length() > 0 ? pNext.getTextSize() : 0);
         float totalH = row1H + (row2H > 0 ? rowGap() + row2H : 0);
 
@@ -191,7 +228,12 @@ final class NavCardView extends View {
         float cy1 = top + row1H / 2f;
         float x = hp;
 
-        // ---- 第一行图标 + 距离 + 下一道路名 ----
+        // ---- 第一行：备选(灰) + 主图标(白) + 距离 + 下一道路名 ----
+        if (mainAddIcon != null) {
+            float as = is * 0.82f;
+            drawIcon(canvas, mainAddIcon, x, cy1 - as / 2f, as, as, iconPaintAdd);
+            x += as + iconGap() * 0.6f;
+        }
         if (mainIcon != null) {
             drawIcon(canvas, mainIcon, x, cy1 - is / 2f, is, is);
             x += is + iconGap();
@@ -207,15 +249,20 @@ final class NavCardView extends View {
         }
 
         // ---- 第二行小图标 + 随后 xxx米 ----
-        if (nextIcon != null || nextDistText.length() > 0) {
+        if (nextIcon != null || nextAddIcon != null || nextDistText.length() > 0) {
             float row2Top = top + row1H + rowGap();
-            float row2H = nextIcon != null
-                    ? Math.max(nextIconSize(), pNext.getTextSize())
+            float ns = nextIconSize();
+            float as = ns * 1.15f;
+            float row2H = (nextIcon != null || nextAddIcon != null)
+                    ? Math.max(Math.max(ns, as), pNext.getTextSize())
                     : pNext.getTextSize();
             float cy2 = row2Top + row2H / 2f;
             float x2 = hp;
+            if (nextAddIcon != null) {
+                drawIcon(canvas, nextAddIcon, x2, cy2 - as / 2f, as, as, iconPaintAdd);
+                x2 += as + dp(4f * scale);
+            }
             if (nextIcon != null) {
-                float ns = nextIconSize();
                 drawIcon(canvas, nextIcon, x2, cy2 - ns / 2f, ns, ns);
                 x2 += ns + dp(6f * scale);
             } else {
@@ -232,6 +279,11 @@ final class NavCardView extends View {
     /** 等比缩放绘制图标（保持官方图形比例，不拉伸变形）。 */
     private void drawIcon(Canvas canvas, Bitmap bm, float left, float top,
                           float boxW, float boxH) {
+        drawIcon(canvas, bm, left, top, boxW, boxH, iconPaint);
+    }
+
+    private void drawIcon(Canvas canvas, Bitmap bm, float left, float top,
+                          float boxW, float boxH, Paint paint) {
         if (bm == null || bm.isRecycled()) {
             return;
         }
@@ -243,6 +295,6 @@ final class NavCardView extends View {
         float cx = left + boxW / 2f;
         float cy = top + boxH / 2f;
         iconRect.set(cx - dw / 2f, cy - dh / 2f, cx + dw / 2f, cy + dh / 2f);
-        canvas.drawBitmap(bm, null, iconRect, iconPaint);
+        canvas.drawBitmap(bm, null, iconRect, paint);
     }
 }

@@ -274,6 +274,8 @@ public final class EtaBootstrap extends ContentProvider {
         String nextSegAuto = safe(intent.getStringExtra("NEXT_SEG_REMAIN_DIS_AUTO"));
         String nextNextRoad = safe(intent.getStringExtra("NEXT_NEXT_ROAD_NAME"));
         int nextNextIcon = intent.getIntExtra("NEXT_NEXT_TURN_ICON", -1);
+        String addIconStr = safe(intent.getStringExtra("addIcon"));
+        String nextNextAddIconStr = safe(intent.getStringExtra("nextNextAddIcon"));
         String nextDistText = "";
         int afterDis = -1;
         if (nextSegDis > 0 && segDis > 0) {
@@ -403,7 +405,12 @@ public final class EtaBootstrap extends ContentProvider {
         if (nextNextIcon > 0 || icon > 0) {
             Log.w(TAG, "turn icons: main=" + icon + " new=" + newIcon
                     + " nextNextRaw=" + intent.getIntExtra("NEXT_NEXT_TURN_ICON", -1)
-                    + " nextNextConv=" + TurnIcons.convert(intent.getIntExtra("NEXT_NEXT_TURN_ICON", -1)));
+                    + " nextNextConv=" + TurnIcons.convert(intent.getIntExtra("NEXT_NEXT_TURN_ICON", -1))
+                    + " add='" + addIconStr + "'"
+                    + " nnAdd='" + nextNextAddIconStr + "'");
+            DshLog.w("NavIcons", "main=" + icon + " nextRaw=" + nextNextIcon
+                    + " nextConv=" + TurnIcons.convert(nextNextIcon)
+                    + " add='" + addIconStr + "' nnAdd='" + nextNextAddIconStr + "'");
         }
         if (EtaConfig.etaShow) {
             EtaOverlay.update(context, remainDis, etaText, road);
@@ -412,7 +419,7 @@ public final class EtaBootstrap extends ContentProvider {
         }
         if (EtaConfig.navShow) {
             NavCardOverlay.update(context, distText, nextRoad, icon,
-                    nextDistText, "", nextNextIcon);
+                    addIconStr, nextDistText, "", nextNextIcon, nextNextAddIconStr);
         } else {
             NavCardOverlay.hide();
         }
@@ -934,6 +941,15 @@ public final class EtaBootstrap extends ContentProvider {
         if ("ovshooks".equals(cmd)) {
             boolean ok = NativeBridge.installOverspeedHooks();
             Log.w(TAG, "ovshooks installed=" + ok);
+            return;
+        }
+        if ("navtest".equals(cmd)) {
+            String add = intent.getStringExtra("add");
+            String nnAdd = intent.getStringExtra("nnadd");
+            NavCardOverlay.update(context, "13米", "鄞州大道", 2,
+                    add == null ? "sou2" : add, "随后 82米", "", 66,
+                    nnAdd == null ? "sou2" : nnAdd);
+            Log.w(TAG, "debug navtest add=" + add + " nnAdd=" + nnAdd);
             return;
         }
         if ("navistart".equals(cmd)) {
