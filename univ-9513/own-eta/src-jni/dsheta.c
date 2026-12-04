@@ -215,4 +215,3 @@ Java_com_dsheta_NativeBridge_nativeSapaHookStats(JNIEnv *env, jclass clazz) {
 #include "ds_overspeed_hook.c"
 #include "ds_navi_signal.c"
 #include "ds_iconmap.c"
-#include "ds_maneuver_hook.c"
