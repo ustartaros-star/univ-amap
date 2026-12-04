@@ -31,6 +31,16 @@ public final class LaneBarOverlay {
     /* ===== 主屏车道指引硬信号（native 钩子，见 ds_lane_main_hook.c） ===== */
     private static volatile int nativeNaviVis = -1;
     private static volatile int nativeCruiseVis = -1;
+    /**
+     * v289：导航中主屏 OnTrafficLaneVisibleChanged 会在 0/1 之间抖动（车道数据刷新），
+     * 用"最近一次显示信号"做 900ms 防抖，避免副屏车道条跟着闪/短时消失。
+     */
+    private static volatile long lastShowSignalAt = 0L;
+    private static final long HIDE_DELAY_MS = 900L;
+
+    private static boolean showSignalRecent() {
+        return SystemClock.elapsedRealtime() - lastShowSignalAt < HIDE_DELAY_MS;
+    }
 
     /** native 回调（可能在渲染线程）：主屏车道指引可见性。 */
     static void onMainLaneVisible(boolean navi, boolean vis) {
@@ -47,13 +57,15 @@ public final class LaneBarOverlay {
             nativeCruiseVis = v;
         }
         Log.w(TAG, "lane native signal navi=" + navi + " vis=" + v);
+        if (v == 1) {
+            lastShowSignalAt = SystemClock.elapsedRealtime();
+        }
         MAIN.post(new Runnable() {
             @Override
             public void run() {
                 MAIN.removeCallbacks(HIDE_DEBOUNCE);
                 if (v == 0) {
-                    /* 隐藏延迟 180ms：抵挡 高德 车道数据刷新时的瞬时 0/1 抖动 */
-                    MAIN.postDelayed(HIDE_DEBOUNCE, 180L);
+                    MAIN.postDelayed(HIDE_DEBOUNCE, HIDE_DELAY_MS);
                 } else {
                     showBar();
                 }
@@ -64,16 +76,22 @@ public final class LaneBarOverlay {
     private static final Runnable HIDE_DEBOUNCE = new Runnable() {
         @Override
         public void run() {
+            if (showSignalRecent()) {
+                /* 刚又出现显示信号：继续等，不隐藏 */
+                MAIN.postDelayed(this, HIDE_DELAY_MS);
+                return;
+            }
             hideView();
         }
     };
 
     /** native 回调：主屏 Show 事件（车道内容可能已更新）。 */
-    static void onMainLaneShowEvent(boolean navi) {
+    static void onMainLaneShowEvent(final boolean navi) {
+        lastShowSignalAt = SystemClock.elapsedRealtime();
         MAIN.post(new Runnable() {
             @Override
             public void run() {
-                if (nativeVis(lastNavi) == 0) {
+                if (nativeVis(navi) == 0 && !showSignalRecent()) {
                     return;
                 }
                 showBar();
@@ -98,20 +116,11 @@ public final class LaneBarOverlay {
             if (!ensureAttached()) {
                 return;
             }
-            if (useHh) {
-                if (laneView != null) {
-                    laneView.setVisibility(View.VISIBLE);
-                }
-                if (barView != null) {
-                    barView.setVisibility(View.GONE);
-                }
-            } else {
-                if (barView != null) {
-                    barView.setVisibility(View.VISIBLE);
-                }
-                if (laneView != null) {
-                    laneView.setVisibility(View.GONE);
-                }
+            if (barView != null && rawSprites != null && !rawSprites.isEmpty()) {
+                barView.setVisibility(View.VISIBLE);
+            }
+            if (laneView != null) {
+                laneView.setVisibility(View.GONE);
             }
             applyStyle();
         } catch (Throwable t) {
@@ -123,6 +132,8 @@ public final class LaneBarOverlay {
     private static final int HIDE_MS = 30000;
     /** 100% 閺冨墎娴夌€?hh 閸樼喎顫愬〒鍙夌厠鐏忓搫顕惃鍕秺娑撯偓缁粯鏆熼敍灞煎▏閸擃垰鐫嗘潪锕備壕閺夆€茬瑢娑撹鐫嗙憴鍡氼潕鐏忓搫顕稉鈧懛娣偓?*/
     private static final float BASE_SCALE = 0.66f;
+    /** v288：自绘车道卡的设计高度（与导航态一致，巡航单车道时也保持细长条而不是方块）。 */
+    private static final int CARD_H = 115;
     /** 娴狀亣銆冮崣顖滄暏閸栧搫鐓欓敍姘俺闁?110px 鐞氼偉婧呴張娲偘閺夊潡浼勯幐鈽呯礄娑撳骸鍙剧€瑰啫宕遍悧鍥︾閼疯揪绱氶妴?*/
     private static final int USABLE_W = 1920;
     private static final int USABLE_H = 610;
@@ -134,8 +145,10 @@ public final class LaneBarOverlay {
     private static FrameLayout root;
     private static View laneView;
     private static LaneBarView barView;
-    /** 巡航态直接用 hh 原面板（等同复制主屏车道条）；导航态用自绘。 */
-    private static boolean useHh;
+    /* v288：巡航/导航统一自绘。hh 面板只作为箭头渲染源，不再直接显示到副屏。 */
+    private static java.util.List<android.graphics.Bitmap> rawSprites;
+    private static int panelW;
+    private static int panelH = 115;
     private static View bgContainer;
     private static Display display;
 
@@ -167,129 +180,235 @@ public final class LaneBarOverlay {
         lastNeed = !lastNeed;
     }
 
-    /** 娑撹鐫嗛垾婊€绗夊楦款唴鏉烇箓浜鹃垾婵囨Ц濞ｈ精鎽戦敍宀冣偓?hh 鐟欏棗娴橀柌宀冪箹缁槒婧呴柆鎾存Ц閸楀﹪鈧繑妲戦惂鏂ょ礄濞村懓鎽戠憴鍌涘妳閿涘绱?     *  閸氬奔绔存稉顏囨簠闁挻鐗哥€涙劙鍣烽崣顖濆厴閸氬本妞傞張澶嗏偓婊勫腹閼芥劖鏌熼崥?娴滎喚娅?閳ユ繂鎷伴垾婊€绗夊楦款唴閺傜懓鎮?閸楀﹪鈧繑妲?閳ユ繐绱?     *  閹碘偓娴犮儲瀵滄担宥呮禈闁劕鍎氱槐鐘差槱閻炲棴绱版禍顔煎剼缁辩姳绻氶悾娆戞閼硅绱濋崡濠団偓蹇旀閸嶅繒绀岄弨瑙勫灇娑撹鐫嗛崥灞绢儥濞ｈ精鎽戦妴?*/
-    private static void recolorLaneArrows() {
+    /* ===== v288：巡航/导航统一自绘（hh 面板只作渲染源） ===== */
+
+    /** 卡片底色：laneBg==0 用默认蓝底。 */
+    private static int laneBgColor() {
+        return EtaConfig.laneBg != 0 ? EtaConfig.laneBg : 0xFF1E63D8;
+    }
+
+    /** 前景色（主箭头 / 分隔线）：默认白色。 */
+    private static int laneFgColor() {
+        int c = EtaConfig.laneFg;
+        if ((c >>> 24) == 0) {
+            return 0xFFFFFFFF;
+        }
+        return 0xFF000000 | (c & 0x00FFFFFF);
+    }
+
+    /** 非推荐车道的暗箭头：底色压暗 42%，保持主/次箭头的层次感。 */
+    private static int laneDimColor(int bg) {
+        int r = (int) (((bg >> 16) & 0xFF) * 0.58f);
+        int g = (int) (((bg >> 8) & 0xFF) * 0.58f);
+        int b = (int) ((bg & 0xFF) * 0.58f);
+        int lum = (r * 30 + g * 59 + b * 11) / 100;
+        if (lum < 40) {
+            r = 88;
+            g = 88;
+            b = 88;   /* 纯黑/极暗底色时给暗箭头一点可见度 */
+        }
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    /**
+     * 把 hh 面板里的箭头位图重新着色：亮箭头=前景色，暗箭头=底色压暗色。
+     * 返回的位图可直接交给 LaneBarView 绘制（按内容外接矩形裁剪，保持比例）。
+     */
+    private static java.util.List<android.graphics.Bitmap> colorizeSprites(
+            java.util.List<android.graphics.Bitmap> raw, int fg, int bg) {
+        java.util.ArrayList<android.graphics.Bitmap> out = new java.util.ArrayList<>();
+        if (raw == null || raw.isEmpty()) {
+            return out;
+        }
+        int maxH = 0;
+        for (android.graphics.Bitmap b : raw) {
+            if (b != null && !b.isRecycled() && b.getHeight() > maxH) {
+                maxH = b.getHeight();
+            }
+        }
+        if (maxH <= 0) {
+            return out;
+        }
+        int dim = laneDimColor(bg);
         long t0 = SystemClock.elapsedRealtime();
-        try {
-            if (!(bgContainer instanceof android.view.ViewGroup)) {
-                return;
+        StringBuilder dbg = new StringBuilder();
+        for (int i = 0; i < raw.size(); i++) {
+            android.graphics.Bitmap src = raw.get(i);
+            if (src == null || src.isRecycled()) {
+                continue;
             }
-            android.view.ViewGroup g = (android.view.ViewGroup) bgContainer;
-            int total = g.getChildCount();
-            android.widget.ImageView[] ivs = new android.widget.ImageView[total];
-            android.graphics.Bitmap[] bmps = new android.graphics.Bitmap[total];
-            int maxH = 0;
-            for (int i = 0; i < total; i++) {
-                android.view.View ch = g.getChildAt(i);
-                if (!(ch instanceof android.widget.ImageView)) {
-                    continue;
-                }
-                android.graphics.drawable.Drawable d =
-                        ((android.widget.ImageView) ch).getDrawable();
-                if (!(d instanceof android.graphics.drawable.BitmapDrawable)) {
-                    continue;
-                }
-                android.graphics.Bitmap b =
-                        ((android.graphics.drawable.BitmapDrawable) d).getBitmap();
-                if (b == null) {
-                    continue;
-                }
-                ivs[i] = (android.widget.ImageView) ch;
-                bmps[i] = b;
-                if (b.getHeight() > maxH) {
-                    maxH = b.getHeight();
-                }
+            android.graphics.Bitmap work = src;
+            int origH = src.getHeight();
+            /* 车道数少时 hh 的单元格会变扁，统一拉到同一高度，避免箭头大小不一 */
+            if (origH > 0 && origH < maxH * 0.92f) {
+                int nw = Math.max(1, Math.round(src.getWidth() * (maxH / (float) origH)));
+                work = android.graphics.Bitmap.createScaledBitmap(src, nw, maxH, true);
             }
-            if (maxH <= 0) {
-                return;
+            android.graphics.Bitmap colored = work.copy(
+                    android.graphics.Bitmap.Config.ARGB_8888, true);
+            if (colored == null) {
+                continue;
             }
-            StringBuilder dbg = new StringBuilder();
-            for (int i = 0; i < total; i++) {
-                if (ivs[i] == null) {
+            colored.setDensity(work.getDensity());
+            int w = colored.getWidth();
+            int h = colored.getHeight();
+            int[] px = new int[w * h];
+            colored.getPixels(px, 0, w, 0, 0, w, h);
+            boolean[] bright = new boolean[px.length];
+            for (int k = 0; k < px.length; k++) {
+                bright[k] = ((px[k] >>> 24) & 0xFF) >= 200;
+            }
+            int dimmed = 0;
+            for (int k = 0; k < px.length; k++) {
+                int p = px[k];
+                int a = (p >>> 24) & 0xFF;
+                if (a <= 8) {
+                    px[k] = 0;
                     continue;
                 }
-                android.graphics.Bitmap src = bmps[i];
-                android.graphics.Bitmap work = src;
-                int origH = src.getHeight();
-                /* 娑撹鐫嗛幍鈧張澶庢簠闁挻鐗告妯哄娑撯偓閼疯揪绱県h 鐎靛厜鈧粎娲跨悰?閸欏疇娴嗛垾婵婄箹缁夊秵澧跨仦鏇熺壐娴兼氨鏁惧妤€浜哥亸蹇ョ礉
-                   鏉╂瑩鍣烽幎濠冩閺勬儳浜哥亸蹇曟畱娴ｅ秴娴樼粵澶嬬槷閺€鎯с亣閸掓壆绮烘稉鈧妯哄閵?*/
-                if (origH > 0 && origH < maxH * 0.92f) {
-                    int nw = Math.max(1,
-                            Math.round(src.getWidth() * (maxH / (float) origH)));
-                    work = android.graphics.Bitmap.createScaledBitmap(src, nw, maxH, true);
-                }
-                android.graphics.Bitmap out = work.copy(
-                        android.graphics.Bitmap.Config.ARGB_8888, true);
-                if (out == null) {
+                if (a >= 160) {
+                    px[k] = 0xFF000000 | (fg & 0x00FFFFFF);
                     continue;
                 }
-                out.setDensity(work.getDensity());
-                int w = out.getWidth();
-                int h = out.getHeight();
-                int[] px = new int[w * h];
-                out.getPixels(px, 0, w, 0, 0, w, h);
-                int dimmed = 0;
-                boolean[] bright = new boolean[px.length];
-                for (int k = 0; k < px.length; k++) {
-                    bright[k] = ((px[k] >>> 24) & 0xFF) >= 200;
-                }
-                for (int k = 0; k < px.length; k++) {
-                    int p = px[k];
-                    int a = (p >>> 24) & 0xFF;
-                    if (a <= 8) {
-                        continue;
-                    }
-                    if (a >= 160) {
-                        px[k] = 0xFFFFFFFF;
-                        continue;
-                    }
-                    int x = k % w;
-                    int y = k / w;
-                    boolean nearBright = false;
-                    for (int dy = -1; dy <= 1 && !nearBright; dy++) {
-                        for (int dx = -1; dx <= 1; dx++) {
-                            int nx = x + dx;
-                            int ny = y + dy;
-                            if (nx < 0 || ny < 0 || nx >= w || ny >= h) {
-                                continue;
-                            }
-                            if (bright[ny * w + nx]) {
-                                nearBright = true;
-                                break;
-                            }
+                int x = k % w;
+                int y = k / w;
+                boolean nearBright = false;
+                for (int dy = -1; dy <= 1 && !nearBright; dy++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int nx = x + dx;
+                        int ny = y + dy;
+                        if (nx < 0 || ny < 0 || nx >= w || ny >= h) {
+                            continue;
+                        }
+                        if (bright[ny * w + nx]) {
+                            nearBright = true;
+                            break;
                         }
                     }
-                    if (nearBright) {
-                        /* 白色箭头的抗锯齿边：保留白色，不要变深蓝（否则箭头一圈黑边） */
-                        px[k] = (Math.min(255, a * 3) << 24) | 0x00FFFFFF;
-                    } else {
-                        px[k] = 0xFF1B3E7A;
-                        dimmed++;
-                    }
                 }
-                out.setPixels(px, 0, w, 0, 0, w, h);
-                ivs[i].setImageBitmap(out);
-                dbg.append(i).append('/').append(w).append('x').append(h)
-                        .append(" d").append(dimmed).append(" o0")
-                        .append(origH != h ? "*" + h : "").append(' ');
+                if (nearBright) {
+                    /* 前景色箭头的抗锯齿边：保留半透明前景色，不要填成暗色（否则箭头一圈黑边） */
+                    int alpha = Math.min(255, a * 3);
+                    px[k] = (alpha << 24) | (fg & 0x00FFFFFF);
+                } else {
+                    px[k] = dim;
+                    dimmed++;
+                }
             }
-            long cost = SystemClock.elapsedRealtime() - t0;
-            String key = total + "/" + maxH + "/" + dbg;
-            if (!key.equals(lastRecolorLog) || cost > 40) {
-                lastRecolorLog = key;
-                Log.w(TAG, "lane recolor " + cost + "ms maxH=" + maxH + " " + dbg);
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "lane recolor failed", t);
+            colored.setPixels(px, 0, w, 0, 0, w, h);
+            out.add(colored);
+            dbg.append(i).append('/').append(w).append('x').append(h)
+                    .append(" d").append(dimmed).append(' ');
         }
+        long cost = SystemClock.elapsedRealtime() - t0;
+        String key = out.size() + "/" + maxH + "/" + Integer.toHexString(fg) + "/"
+                + Integer.toHexString(bg) + "/" + dbg;
+        if (!key.equals(lastRecolorLog) || cost > 40) {
+            lastRecolorLog = key;
+            Log.w(TAG, "lane recolor " + cost + "ms fg=" + Integer.toHexString(fg)
+                    + " bg=" + Integer.toHexString(bg) + " maxH=" + maxH + " " + dbg);
+        }
+        return out;
+    }
+
+    /** 调试：打印 hh 面板 View 树（看"未划线"等车道到底是什么控件）。 */
+    static void dumpLaneTree() {
+        try {
+            StringBuilder sb = new StringBuilder();
+            dumpTree(laneView, 0, sb);
+            Log.w(TAG, "lane tree: " + sb);
+        } catch (Throwable t) {
+            Log.w(TAG, "lane tree failed", t);
+        }
+    }
+
+    private static void dumpTree(View v, int depth, StringBuilder sb) {
+        if (v == null || depth > 6) {
+            return;
+        }
+        for (int i = 0; i < depth; i++) {
+            sb.append(' ');
+        }
+        sb.append(v.getClass().getSimpleName()).append('[')
+                .append(v.getWidth()).append('x').append(v.getHeight());
+        if (v.getVisibility() != View.VISIBLE) {
+            sb.append(" G").append(v.getVisibility());
+        }
+        sb.append(']');
+        if (v instanceof android.widget.TextView) {
+            sb.append('"').append(((android.widget.TextView) v).getText()).append('"');
+        }
+        sb.append('\n');
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount() && i < 24; i++) {
+                dumpTree(g.getChildAt(i), depth + 1, sb);
+            }
+        }
+    }
+
+    /** 用缓存的原始箭头位图重新着色并显示自绘车道条（配置变化时也走这里即时生效）。 */
+    private static void renderBar(boolean showIfHidden) {
+        try {
+            LaneBarView bar = barView;
+            if (bar == null || rawSprites == null || rawSprites.isEmpty()) {
+                return;
+            }
+            int bg = laneBgColor();
+            int fg = laneFgColor();
+            java.util.List<android.graphics.Bitmap> sprites =
+                    colorizeSprites(rawSprites, fg, bg);
+            if (sprites.isEmpty()) {
+                return;
+            }
+            bar.setBgColor(bg);
+            bar.setFgColor(fg);
+            bar.setLanes(sprites, panelW, panelH);
+            if (showIfHidden) {
+                bar.setVisibility(View.VISIBLE);
+            }
+            if (laneView != null) {
+                laneView.setVisibility(View.GONE);
+            }
+            applyStyle();
+        } catch (Throwable t) {
+            Log.w(TAG, "lane renderBar failed", t);
+        }
+    }
+
+    /** 从 hh 面板收集最新箭头位图，再按自绘卡样式显示。 */
+    private static void rebuildSprites(boolean navi) {
+        laneView.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        panelW = laneView.getMeasuredWidth();
+        /* v289：强制布局一次，否则"未划线"等文字车道没有尺寸，收集不到 */
+        int mh = laneView.getMeasuredHeight();
+        if (panelW > 0 && mh > 0) {
+            laneView.layout(0, 0, panelW, mh);
+        }
+        /* 巡航只有一条车道时 hh 面板会变成大方块，卡片高度固定用设计基准，保证和导航一致 */
+        panelH = CARD_H;
+        java.util.List<android.graphics.Bitmap> raw = collectLaneSprites();
+        if (raw.isEmpty()) {
+            Log.w(TAG, "lane sprites empty navi=" + navi);
+            hideView();
+            return;
+        }
+        rawSprites = raw;
+        renderBar(true);
+        Log.w(TAG, "lane rebuild navi=" + navi + " n=" + raw.size()
+                + " panel=" + panelW + "x" + mh + " " + lastChildKey);
     }
 
     private static volatile String lastSizeLog = "";
     private static String lastRecolorLog = "";
+    private static String lastChildKey = "";
 
     /** 閸?hh 閻㈢喐鍨氶獮璺哄嚒娑撳﹨澹婇惃鍕槨閺嶈偐顔勬径缈犵秴閸ユ拝绱濇禍銈囩舶閼奉亞绮?LaneBarView 缂佺喍绔撮幒鎺斿閵?*/
     private static java.util.List<android.graphics.Bitmap> collectLaneSprites() {
         java.util.List<android.graphics.Bitmap> list = new java.util.ArrayList<>();
+        StringBuilder sk = new StringBuilder();
         try {
             if (!(bgContainer instanceof android.view.ViewGroup)) {
                 return list;
@@ -297,22 +416,57 @@ public final class LaneBarOverlay {
             android.view.ViewGroup g = (android.view.ViewGroup) bgContainer;
             for (int i = 0; i < g.getChildCount(); i++) {
                 android.view.View ch = g.getChildAt(i);
-                if (!(ch instanceof android.widget.ImageView)) {
+                if (ch == null || ch.getVisibility() != View.VISIBLE) {
                     continue;
                 }
-                android.graphics.drawable.Drawable d =
-                        ((android.widget.ImageView) ch).getDrawable();
-                if (!(d instanceof android.graphics.drawable.BitmapDrawable)) {
+                int cw = ch.getWidth();
+                int chh = ch.getHeight();
+                sk.append(ch.getClass().getSimpleName()).append(':')
+                        .append(cw).append('x').append(chh).append(' ');
+                if (ch instanceof android.widget.ImageView) {
+                    android.graphics.drawable.Drawable d =
+                            ((android.widget.ImageView) ch).getDrawable();
+                    if (!(d instanceof android.graphics.drawable.BitmapDrawable)) {
+                        continue;
+                    }
+                    android.graphics.Bitmap b =
+                            ((android.graphics.drawable.BitmapDrawable) d).getBitmap();
+                    if (b != null && !b.isRecycled()) {
+                        android.graphics.Bitmap cp = null;
+                        try {
+                            cp = b.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+                        } catch (Throwable ignore) {
+                        }
+                        if (cp != null) {
+                            list.add(cp);
+                        }
+                    }
                     continue;
                 }
-                android.graphics.Bitmap b =
-                        ((android.graphics.drawable.BitmapDrawable) d).getBitmap();
-                if (b != null && !b.isRecycled()) {
-                    list.add(b);
+                /* v290：非图片车道（如"未划线"文字单元格）直接渲染成位图，保证车道数与主屏一致 */
+                if (cw <= 0 || chh <= 0) {
+                    continue;
+                }
+                android.graphics.Bitmap bm = null;
+                try {
+                    bm = android.graphics.Bitmap.createBitmap(
+                            cw, chh, android.graphics.Bitmap.Config.ARGB_8888);
+                    android.graphics.Canvas cv = new android.graphics.Canvas(bm);
+                    ch.draw(cv);
+                } catch (Throwable ignore) {
+                    bm = null;
+                }
+                if (bm != null) {
+                    list.add(bm);
                 }
             }
         } catch (Throwable t) {
             Log.w(TAG, "lane collect sprites failed", t);
+        }
+        String key = sk.toString();
+        if (!key.equals(lastChildKey)) {
+            lastChildKey = key;
+            Log.w(TAG, "lane children: " + key);
         }
         return list;
     }
@@ -405,7 +559,7 @@ public final class LaneBarOverlay {
         @Override
         public void run() {
             try {
-                View tv = useHh ? laneView : barView;
+                View tv = barView != null ? barView : laneView;
                 if (tv != null) {
                     int[] pos = clampPosition(BASE_SCALE * EtaConfig.laneScale);
                     tv.setX(pos[0]);
@@ -413,14 +567,13 @@ public final class LaneBarOverlay {
                     /* v272：只在尺寸/可见性/位置变化时打印，避免每秒轮询刷日志 */
                     String sk = tv.getWidth() + "x" + tv.getHeight() + "|" + tv.getVisibility()
                             + "|" + (int) tv.getX() + "|" + (int) tv.getY()
-                            + "|" + tv.getScaleX() + "|" + useHh;
+                            + "|" + tv.getScaleX();
                     if (!sk.equals(lastSizeLog)) {
                         lastSizeLog = sk;
                         Log.w(TAG, "lane size=" + tv.getWidth() + "x" + tv.getHeight()
                                 + " vis=" + tv.getVisibility()
                                 + " x=" + tv.getX() + " y=" + tv.getY()
-                                + " scale=" + tv.getScaleX()
-                                + " hh=" + useHh);
+                                + " scale=" + tv.getScaleX() + " selfdrawn=1");
                     }
                 }
             } catch (Throwable ignore) {
@@ -446,7 +599,7 @@ public final class LaneBarOverlay {
     private static final Runnable HIDE_SOON = new Runnable() {
         @Override
         public void run() {
-            if (nativeVis(lastNavi) == 1) {
+            if (nativeVis(lastNavi) == 1 || showSignalRecent()) {
                 Log.w(TAG, "lane hide skipped (native visible)");
                 return;
             }
@@ -460,8 +613,10 @@ public final class LaneBarOverlay {
             MAIN.removeCallbacks(HIDE_SOON);
             int hard = nativeVis(navi);
             if (hard == 0) {
-                Log.w(TAG, "lane update ignored (native hidden) navi=" + navi);
-                hideView();
+                if (!showSignalRecent()) {
+                    Log.w(TAG, "lane update ignored (native hidden) navi=" + navi);
+                    hideView();
+                }
                 return;
             }
             if (!EtaConfig.laneShow) {
@@ -532,39 +687,8 @@ public final class LaneBarOverlay {
                         + " size=" + laneView.getWidth() + "x" + laneView.getHeight());
             }
             if (need) {
-                if (!navi) {
-                    /* 巡航态：直接把主屏的 hh 面板显示到副屏（位置/缩放/透明度沿用配置） */
-                    useHh = true;
-                    if (barView != null) {
-                        barView.setVisibility(View.GONE);
-                    }
-                    laneView.setVisibility(View.VISIBLE);
-                    applyBackground();
-                } else {
-                    /* 导航态：用自绘车道条 */
-                    useHh = false;
-                    recolorLaneArrows();
-                    java.util.List<android.graphics.Bitmap> sprites = collectLaneSprites();
-                    if (sprites.isEmpty()) {
-                        hideView();
-                        return;
-                    }
-                    laneView.setVisibility(View.GONE);
-                    laneView.measure(
-                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-                    int bw = laneView.getMeasuredWidth();
-                    int bh = laneView.getMeasuredHeight();
-                    if (bw <= 0 || bh <= 0) {
-                        bw = 360;
-                        bh = 115;
-                    }
-                    if (barView != null) {
-                        barView.setBgColor(EtaConfig.laneBg != 0 ? EtaConfig.laneBg : 0xFF1E63D8);
-                        barView.setLanes(sprites, bw, bh);
-                        barView.setVisibility(View.VISIBLE);
-                    }
-                }
+                /* v288：导航/巡航统一用自绘车道条（巡航不再复制主屏 hh 面板） */
+                rebuildSprites(navi);
             }
             if (!need) {
                 Log.w(TAG, "lane hide: need=false front=" + java.util.Arrays.toString(front)
@@ -593,7 +717,7 @@ public final class LaneBarOverlay {
     static void clear() {
         Log.w(TAG, "lane clear");
         MAIN.removeCallbacks(HIDE_TASK);
-        if (nativeVis(lastNavi) == 1) {
+        if (nativeVis(lastNavi) == 1 || showSignalRecent()) {
             /* 硬信号仍显示：内容回调里的“清空”只是瞬时抖动，不要跟着消失 */
             Log.w(TAG, "lane clear skipped (native visible)");
             return;
@@ -628,6 +752,7 @@ public final class LaneBarOverlay {
             if (laneView == null) {
                 return;
             }
+            renderBar(false);
             applyStyle();
         } catch (Throwable t) {
             Log.w(TAG, "lane applyConfig failed", t);
@@ -643,7 +768,9 @@ public final class LaneBarOverlay {
             return;
         }
         if (hard == 0) {
-            hideView();
+            if (!showSignalRecent()) {
+                hideView();
+            }
             return;
         }
         if (!navi) {
@@ -661,15 +788,17 @@ public final class LaneBarOverlay {
             /* 只用主屏可见性判断巡航；导航态的 hh 实例不一定是主屏显示的那个，不能用它隐藏 */
             int h = nativeVis(lastNavi);
             if (h >= 0) {
-                if (h == 0) {
-                    hideView();
-                } else {
+                if (h == 1) {
+                    lastShowSignalAt = SystemClock.elapsedRealtime();
                     showBar();
+                } else if (!showSignalRecent()) {
+                    /* v289：主屏信号在 0/1 间抖动，只有持续隐藏超过阈值才真正隐藏 */
+                    hideView();
                 }
                 MAIN.postDelayed(this, 500L);
                 return;
             }
-            if (!lastNavi && !MainLaneRef.visible()) {
+            if (!lastNavi && !MainLaneRef.visible() && !showSignalRecent()) {
                 hideView();
                 return;
             }
@@ -695,7 +824,7 @@ public final class LaneBarOverlay {
     }
 
     private static void applyStyle() {
-        View target = useHh ? laneView : (barView != null ? barView : laneView);
+        View target = barView != null ? barView : laneView;
         if (target == null) {
             return;
         }
@@ -720,7 +849,7 @@ public final class LaneBarOverlay {
     /**
      * 閹跺﹨婧呴柆鎾存蒋闁藉啿鍩楅崷?1920鑴?10 閸欘垳鏁ら崠鍝勭厵閸愬拑绱欓崣顏勫閸濆秵妯夌粈杞扮秴缂冾噯绱濇稉宥呮礀閸愭瑩鍘ょ純顕嗙礆閿?     * 閻劍鍩涢幎?X/Y 鐠佹儳鍩岀仦蹇撶婢舵牗妞傞敍宀冨殰閸斻劏鍒涙潏鐧哥礉娣囨繆鐦夋慨瀣矒閸欘垵顫嗛妴?     */
     private static int[] clampPosition(float scale) {
-        View target = useHh ? laneView : (barView != null ? barView : laneView);
+        View target = barView != null ? barView : laneView;
         int w = target != null ? target.getWidth() : 0;
         int h = target != null ? target.getHeight() : 0;
         int maxX = Math.max(0, USABLE_W - Math.round(w * scale));
@@ -742,28 +871,6 @@ public final class LaneBarOverlay {
     private static int lastClampedX = -1;
     private static int lastClampedY = -1;
 
-    private static void applyBackground() {
-        try {
-            if (bgContainer == null) {
-                return;
-            }
-            if (EtaConfig.laneBg == 0) {
-                /* 閹垹顦叉妯虹棄閸樼喓鏁撻拑婵嗙俺 9-patch */
-                if (nativeBg != null) {
-                    bgContainer.setBackground(nativeBg);
-                }
-                return;
-            }
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(EtaConfig.laneBg);
-            g.setCornerRadius(dp(10));
-            bgContainer.setBackground(g);
-        } catch (Throwable t) {
-            Log.w(TAG, "lane applyBackground failed", t);
-        }
-    }
-
-    private static android.graphics.drawable.Drawable nativeBg;
 
     private static int[] padInt(int[] src, int n) {
         if (src != null && src.length >= n) {
@@ -848,7 +955,6 @@ public final class LaneBarOverlay {
             Object container = containerMethod.invoke(v);
             if (container instanceof View) {
                 bgContainer = (View) container;
-                nativeBg = bgContainer.getBackground();
             }
             r.addView(v, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT,

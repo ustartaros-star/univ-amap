@@ -26,6 +26,7 @@ class LaneBarView extends View {
     private final List<Bitmap> crops = new ArrayList<>();
 
     private int bgColor = 0xFF1E63D8;
+    private int fgColor = 0xFFFFFFFF;
     private int viewH = 115;
     private float padH;
     private float padV;
@@ -45,6 +46,13 @@ class LaneBarView extends View {
 
     void setBgColor(int color) {
         bgColor = color;
+        invalidate();
+    }
+
+    /** v288：前景色（主箭头/分隔线），与调参 App 的车道条前景色共用。 */
+    void setFgColor(int color) {
+        fgColor = color;
+        linePaint.setColor((0x88 << 24) | (color & 0x00FFFFFF));
         invalidate();
     }
 

@@ -45,7 +45,8 @@ final class EtaConfig {
     static final int DEF_LANE_Y = 97;
     static final float DEF_LANE_SCALE = 1f;
     static final int DEF_LANE_ALPHA = 255;
-    static final int DEF_LANE_BG = 0;   /* 0=沿用高德原生蓝底 */
+    static final int DEF_LANE_BG = 0;   /* 0=沿用默认蓝底（自绘） */
+    static final int DEF_LANE_FG = 0xFFFFFFFF;   /* 箭头前景色（自绘） */
 
     // 日夜模式（2026-12-02 按用户调参结果固化：强制夜间 14:30-08:00）
     static final int DEF_NIGHT_START = 870;   /* 14:30 */
@@ -91,6 +92,7 @@ final class EtaConfig {
     static volatile float laneScale = DEF_LANE_SCALE;
     static volatile int laneAlpha = DEF_LANE_ALPHA;
     static volatile int laneBg = DEF_LANE_BG;
+    static volatile int laneFg = DEF_LANE_FG;
     static volatile boolean dnLamp = true;   /* v263：默认开启（跟随车辆大灯） */
     static volatile boolean dnForce = true;
     static volatile int dnStart = DEF_NIGHT_START;
@@ -163,6 +165,7 @@ final class EtaConfig {
         laneScale = sp.getFloat("laneScale", DEF_LANE_SCALE);
         laneAlpha = sp.getInt("laneAlpha", DEF_LANE_ALPHA);
         laneBg = sp.getInt("laneBg", DEF_LANE_BG);
+        laneFg = sp.getInt("laneFg", DEF_LANE_FG);
         dnLamp = sp.getBoolean("dnLamp", true);
         dnForce = sp.getBoolean("dnForce", true);
         dnStart = sp.getInt("dnStart", DEF_NIGHT_START);
@@ -227,6 +230,7 @@ final class EtaConfig {
                 .putInt("laneX", laneX).putInt("laneY", laneY)
                 .putFloat("laneScale", laneScale)
                 .putInt("laneAlpha", laneAlpha).putInt("laneBg", laneBg)
+                .putInt("laneFg", laneFg)
                 .putBoolean("dnLamp", dnLamp).putBoolean("dnForce", dnForce)
                 .putInt("dnStart", dnStart).putInt("dnEnd", dnEnd)
                 .putBoolean("viewLock", viewLock)
@@ -296,15 +300,16 @@ final class EtaConfig {
         save(c);
     }
 
-    /** 车道条：开关/位置/缩放/透明度/背景色（bg=0 沿用高德原生蓝底）。 */
+    /** 车道条：开关/位置/缩放/透明度/背景色/前景色（bg=0 用默认蓝底；fg 默认白色）。 */
     static synchronized void applyLane(Context c, boolean show, int x, int y, float sc,
-                                       int a, int bg) {
+                                       int a, int bg, int fg) {
         laneShow = show;
         laneX = clampInt(x, 0, 1920);
         laneY = clampInt(y, 0, 720);
         laneScale = clampFloat(sc, 0.4f, 3.0f);
         laneAlpha = clampInt(a, 0, 255);
         laneBg = bg == 0 ? 0 : (0xFF000000 | (bg & 0x00FFFFFF));
+        laneFg = (fg >>> 24) == 0 ? DEF_LANE_FG : (0xFF000000 | (fg & 0x00FFFFFF));
         save(c);
     }
 
@@ -385,6 +390,7 @@ final class EtaConfig {
         laneScale = DEF_LANE_SCALE;
         laneAlpha = DEF_LANE_ALPHA;
         laneBg = DEF_LANE_BG;
+        laneFg = DEF_LANE_FG;
         dnLamp = false;
         dnForce = true;
         dnStart = DEF_NIGHT_START;

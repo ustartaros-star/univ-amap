@@ -77,6 +77,8 @@ public class MainActivity extends Activity {
     private int laneAlpha = 255;
     private boolean laneBgCustom = false;
     private int laneBgR = 30, laneBgG = 99, laneBgB = 216;
+    /* v39：车道条前景色（箭头/分隔线，巡航与导航共用） */
+    private int laneFgR = 255, laneFgG = 255, laneFgB = 255;
     private android.widget.CheckBox cbLaneShow, cbLaneBg;
     private boolean dnLamp = true;   /* 默认开启：跟随大灯 */
     private boolean dnForce = false;
@@ -170,6 +172,10 @@ public class MainActivity extends Activity {
             laneBgG = (lbg >> 8) & 0xFF;
             laneBgB = lbg & 0xFF;
         }
+        int lfg = intent.getIntExtra("laneFg", 0xFFFFFFFF);
+        laneFgR = (lfg >> 16) & 0xFF;
+        laneFgG = (lfg >> 8) & 0xFF;
+        laneFgB = lfg & 0xFF;
         dnLamp = intent.getBooleanExtra("lampFollow", dnLamp);
         dnForce = intent.getBooleanExtra("forceNight", dnForce);
         dnStart = intent.getIntExtra("nightStart", dnStart);
@@ -552,8 +558,9 @@ public class MainActivity extends Activity {
     }
 
     private void buildLaneContent() {
-        TextView hint = text("副屏车道指引条：直接使用高德主屏同款车道面板，位置 / 缩放 / 透明度 / 背景色可调，应用后立即生效。\n"
-                        + "（原生副屏车道条已关闭，避免重复显示。）",
+        TextView hint = text("副屏车道指引条：巡航与导航统一使用自绘卡样式（圆角底色 + 等宽车道箭头），"
+                        + "位置 / 缩放 / 透明度 / 背景色 / 前景色共用一套配置，应用后立即生效。\n"
+                        + "（巡航不再复制主屏车道面板；原生副屏车道条已关闭，避免重复显示。）",
                 13, 0xFF8A93A0, false);
         hint.setPadding(0, dp(4), 0, dp(10));
         contentBox.addView(hint);
@@ -573,12 +580,22 @@ public class MainActivity extends Activity {
         panelPos.addView(cbLaneShow);
         contentBox.addView(panelPos);
 
-        LinearLayout panelColor = groupBox("透明度与背景色");
+        LinearLayout panelColor = groupBox("透明度与颜色");
         tvAlpha = new TextView(this);
         sbAlpha = addSliderRow(panelColor, "透明度（%）", 0, ALPHA_MAX, tvAlpha);
 
+        panelColor.addView(text("前景色（箭头 / 分隔线）", 13, 0xFF8A93A0, false));
+        vFgPreview = colorPreview(0xFFFFFFFF);
+        panelColor.addView(vFgPreview, previewParams());
+        tvFgR = new TextView(this);
+        sbFgR = addSliderRow(panelColor, "R", 0, RGB_MAX, tvFgR);
+        tvFgG = new TextView(this);
+        sbFgG = addSliderRow(panelColor, "G", 0, RGB_MAX, tvFgG);
+        tvFgB = new TextView(this);
+        sbFgB = addSliderRow(panelColor, "B", 0, RGB_MAX, tvFgB);
+
         cbLaneBg = new android.widget.CheckBox(this);
-        cbLaneBg.setText("使用自定义背景色（不勾选=高德原生蓝底）");
+        cbLaneBg.setText("使用自定义背景色（不勾选=默认蓝底）");
         cbLaneBg.setChecked(laneBgCustom);
         cbLaneBg.setTextColor(0xFFE0E6F0);
         panelColor.addView(cbLaneBg);
@@ -613,7 +630,8 @@ public class MainActivity extends Activity {
             public void onStopTrackingTouch(SeekBar seekBar) {
             }
         };
-        SeekBar[] all = {sbX, sbY, sbScale, sbAlpha, sbBgR, sbBgG, sbBgB};
+        SeekBar[] all = {sbX, sbY, sbScale, sbAlpha, sbFgR, sbFgG, sbFgB,
+                sbBgR, sbBgG, sbBgB};
         for (SeekBar sb : all) {
             sb.setOnSeekBarChangeListener(l);
         }
@@ -644,7 +662,7 @@ public class MainActivity extends Activity {
                 query();
             }
         }), rowParams());
-        buttons.addView(button("恢复原生背景", new View.OnClickListener() {
+        buttons.addView(button("恢复默认背景", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 laneBgCustom = false;
@@ -662,6 +680,10 @@ public class MainActivity extends Activity {
     }
 
     private void updateLanePreview() {
+        if (vFgPreview != null && sbFgR != null) {
+            setPreviewColor(vFgPreview, 0xFF000000 | (sbFgR.getProgress() << 16)
+                    | (sbFgG.getProgress() << 8) | sbFgB.getProgress());
+        }
         if (vBgPreview == null) {
             return;
         }
@@ -1242,6 +1264,11 @@ public class MainActivity extends Activity {
                 laneBgG = sbBgG.getProgress();
                 laneBgB = sbBgB.getProgress();
             }
+            if (sbFgR != null) {
+                laneFgR = sbFgR.getProgress();
+                laneFgG = sbFgG.getProgress();
+                laneFgB = sbFgB.getProgress();
+            }
             return;
         }
         if (sbScale == null) {
@@ -1371,6 +1398,11 @@ public class MainActivity extends Activity {
                     sbBgR.setProgress(clamp(r, 0, RGB_MAX));
                     sbBgG.setProgress(clamp(g, 0, RGB_MAX));
                     sbBgB.setProgress(clamp(b, 0, RGB_MAX));
+                }
+                if (sbFgR != null) {
+                    sbFgR.setProgress(clamp(laneFgR, 0, RGB_MAX));
+                    sbFgG.setProgress(clamp(laneFgG, 0, RGB_MAX));
+                    sbFgB.setProgress(clamp(laneFgB, 0, RGB_MAX));
                 }
                 if (cbLaneShow != null) {
                     cbLaneShow.setChecked(laneShow);
@@ -1537,6 +1569,7 @@ public class MainActivity extends Activity {
         i.putExtra("laneAlpha", laneAlpha);
         i.putExtra("laneBg", laneBgCustom
                 ? (0xFF000000 | (laneBgR << 16) | (laneBgG << 8) | laneBgB) : 0);
+        i.putExtra("laneFg", 0xFF000000 | (laneFgR << 16) | (laneFgG << 8) | laneFgB);
         i.putExtra("restartAmap", restartRequested);
         restartRequested = false;
             }

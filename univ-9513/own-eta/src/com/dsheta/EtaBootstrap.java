@@ -71,6 +71,7 @@ public final class EtaBootstrap extends ContentProvider {
     static final String EX_LANE_SCALE = "laneScale";
     static final String EX_LANE_ALPHA = "laneAlpha";
     static final String EX_LANE_BG = "laneBg";
+    static final String EX_LANE_FG = "laneFg";
     static final String EX_RESTART = "restartAmap";
 
     private static volatile boolean receiverRegistered = false;
@@ -877,6 +878,10 @@ public final class EtaBootstrap extends ContentProvider {
                     + " state=" + NativeBridge.mainLaneState());
             return;
         }
+        if ("lanetree".equals(cmd)) {
+            LaneBarOverlay.dumpLaneTree();
+            Log.w(TAG, "lanetree dumped");
+        }
         if ("lanestats".equals(cmd)) {
             NativeBridge.logMainLaneStats();
             Log.w(TAG, "lanestats events=" + LaneSignal.eventCount()
@@ -1398,7 +1403,8 @@ public final class EtaBootstrap extends ContentProvider {
             float laneSc = intent.getFloatExtra(EX_LANE_SCALE, EtaConfig.laneScale);
             int laneA = intent.getIntExtra(EX_LANE_ALPHA, EtaConfig.laneAlpha);
             int laneBg = intent.getIntExtra(EX_LANE_BG, EtaConfig.laneBg);
-            EtaConfig.applyLane(context, laneShow, laneX, laneY, laneSc, laneA, laneBg);
+            int laneFg = intent.getIntExtra(EX_LANE_FG, EtaConfig.laneFg);
+            EtaConfig.applyLane(context, laneShow, laneX, laneY, laneSc, laneA, laneBg, laneFg);
             LaneBarOverlay.applyConfig();
             SpeedLimitOverlay.applyConfig();
             EtaOverlay.applyConfig();
@@ -1468,6 +1474,7 @@ public final class EtaBootstrap extends ContentProvider {
             i.putExtra(EX_LANE_SCALE, EtaConfig.laneScale);
             i.putExtra(EX_LANE_ALPHA, EtaConfig.laneAlpha);
             i.putExtra(EX_LANE_BG, EtaConfig.laneBg);
+            i.putExtra(EX_LANE_FG, EtaConfig.laneFg);
             i.putExtra("lampFollow", EtaConfig.dnLamp);
             i.putExtra("forceNight", EtaConfig.dnForce);
             i.putExtra("nightStart", EtaConfig.dnStart);
