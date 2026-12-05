@@ -120,7 +120,8 @@ public final class LaneBarOverlay {
             if (!ensureAttached()) {
                 return;
             }
-            if (barView != null && rawSprites != null && !rawSprites.isEmpty()) {
+            /* v304：只有真的设置过车道内容才显示，避免显示未布局的空卡片 */
+            if (barView != null && barView.laneCount() > 0) {
                 barView.setVisibility(View.VISIBLE);
             }
             if (laneView != null) {
@@ -319,7 +320,7 @@ public final class LaneBarOverlay {
     static void dumpLaneTree() {
         try {
             StringBuilder sb = new StringBuilder();
-            dumpTree(laneView, 0, sb);
+            dumpTree(root, 0, sb);
             Log.w(TAG, "lane tree: " + sb);
         } catch (Throwable t) {
             Log.w(TAG, "lane tree failed", t);
@@ -933,6 +934,16 @@ public final class LaneBarOverlay {
         wm = null;
         display = null;
         createFailed = false;
+        /* v304：清理车道条缓存/状态，避免恢复绘制时用旧数据把未初始化的视图显示出来 */
+        rawSprites = null;
+        lastBack = null;
+        lastFront = null;
+        lastExt = null;
+        lastChildKey = "";
+        panelW = 0;
+        panelH = CARD_H;
+        lastClampedX = -1;
+        lastClampedY = -1;
     }
 
     private static float baseScale() {

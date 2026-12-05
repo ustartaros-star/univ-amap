@@ -108,15 +108,19 @@ class LaneBarView extends View {
     protected void onDraw(Canvas canvas) {
         int w = getWidth();
         int h = getHeight();
-        if (w <= 0 || h <= 0) {
+        /* v304：没有车道内容时绝不画背景（此前"隐藏再恢复"会把空视图画成一整块蓝）；
+         * 尺寸异常的兜底：正常卡片高度 <= CARD_H，出现超大尺寸说明布局状态异常，直接跳过绘制。 */
+        if (crops.isEmpty() || w <= 0 || h <= 0) {
+            return;
+        }
+        if (w > 2400 || h > 420) {
+            android.util.Log.w("DshLane", "lane bar draw skipped: unexpected size "
+                    + w + "x" + h);
             return;
         }
         bgRect.set(0, 0, w, h);
         bgPaint.setColor(bgColor);
         canvas.drawRoundRect(bgRect, corner, corner, bgPaint);
-        if (crops.isEmpty()) {
-            return;
-        }
         int n = crops.size();
         RectF[] dsts = new RectF[n];
         for (int i = 0; i < n; i++) {

@@ -1,6 +1,6 @@
 package com.dsheta.tuner;
 
-/* v48: 左侧顶部常驻「一键隐藏组件（不绘制）」按钮 + 恢复绘制 */
+/* v49: 左侧顶部常驻「一键隐藏组件（不绘制）」按钮（黑字） + 恢复绘制 */
 
 /* v46: 每个组件名下方加红字功能说明（字号 19sp，标题 24sp） */
 
@@ -1791,7 +1791,7 @@ public class MainActivity extends Activity {
             btnOverlayToggle.setText(overlayOff
                     ? "恢复绘制（显示全部组件）"
                     : "一键隐藏组件（不绘制）");
-            btnOverlayToggle.setTextColor(overlayOff ? 0xFFFF6B6B : 0xFF7CC4FF);
+            btnOverlayToggle.setTextColor(0xFF000000);   /* v49：按钮文字黑色 */
         } catch (Throwable ignore) {
         }
     }
