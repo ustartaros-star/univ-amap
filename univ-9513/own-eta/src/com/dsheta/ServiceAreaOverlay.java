@@ -76,6 +76,9 @@ final class ServiceAreaOverlay {
                        int[] facilities1, int[] facilities2,
                        boolean building1, boolean building2) {
         try {
+            if (OverlayControl.suppressed) {
+                return;
+            }
             Context ctx = appCtx != null ? appCtx : GuideBridge.appCtx;
             if (ctx == null) {
                 return;
@@ -133,6 +136,9 @@ final class ServiceAreaOverlay {
     }
 
     private static void render() {
+        if (OverlayControl.suppressed) {
+            return;
+        }
         final ServiceAreaView v = view;
         if (v == null) {
             return;
@@ -233,6 +239,9 @@ final class ServiceAreaOverlay {
     }
 
     private static boolean ensureAttached(Context ctx) {
+        if (OverlayControl.suppressed) {
+            return false;
+        }
         if (view != null && wm != null) {
             return true;
         }
@@ -275,6 +284,28 @@ final class ServiceAreaOverlay {
             Log.w(TAG, "service area attach failed", t);
             return false;
         }
+    }
+
+    /* v303：一键隐藏（不绘制）：把窗口从 WindowManager 移除并释放视图。 */
+    static void setSuppressed(boolean on) {
+        if (on) {
+            detach();
+        }
+    }
+
+    private static void detach() {
+        try {
+            final View v = view;
+            final WindowManager w = wm;
+            if (v != null && w != null) {
+                w.removeViewImmediate(v);
+            }
+        } catch (Throwable ignore) {
+        }
+        view = null;
+        wm = null;
+        lp = null;
+        display = null;
     }
 
     private static Display pickDisplay(Context ctx) {

@@ -937,3 +937,16 @@ B. 继续深挖原生：hook `libautonavi` 的 `hmi::CFillSAPAItem`（需离线�
     只有在有多车道的路段会显示，与中控一致
 - 「其它设置」页无说明（按需求）。
 
+## v303 + 调参 v48：一键隐藏组件（不绘制，省资源）— 2026-12-05
+
+- 背景：组件是挂在副屏（display 1）的系统悬浮窗（TYPE_APPLICATION_OVERLAY），接 DiPlay 投屏时
+  会盖在投屏画面上（overlay 层固有层级）。按用户选择实现"调参一键隐藏"。
+- 调参 v48 左侧顶部常驻按钮：「一键隐藏组件（不绘制）」↔「恢复绘制（显示全部组件）」。
+- 隐藏 = 立即 `removeViewImmediate` 移除 5 类悬浮窗（ETA/导航卡/服务区/限速/车道指引），
+  且各 overlay 的 `ensureAttached/update/render` 短路，不做布局/绘制/位图处理；
+  恢复后下一次数据自动重新挂载，无需重启高德。
+- `EtaConfig.overlayOff` 持久化（重启仍隐藏）；广播：`CMD=hideall --ei on 1/0`；
+  日志关键字 `overlay hidden(no-draw)=true/false`；状态回传 `overlayOff`（调参按钮双向同步）。
+- 新增 `OverlayControl.java` 统一挂起/恢复；5 个 overlay 类加 `setSuppressed/detach` 与入口短路。
+- 模拟器验证：窗口数 20→14、恢复自动 attach、重启保持隐藏、按钮状态同步；含 v302 崩溃修复。
+

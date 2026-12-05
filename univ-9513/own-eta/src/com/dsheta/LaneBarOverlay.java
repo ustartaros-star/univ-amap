@@ -106,6 +106,9 @@ public final class LaneBarOverlay {
     /** 主屏仍在显示车道指引时，把已构建好的车道条重新显示出来。 */
     private static void showBar() {
         try {
+            if (OverlayControl.suppressed) {
+                return;
+            }
             NativeBridge.crumb("J.laneShow", 0);
             if (!EtaConfig.laneShow) {
                 return;
@@ -611,6 +614,9 @@ public final class LaneBarOverlay {
     /** 鏉烇箓浜鹃弫鐗堝祦閺囧瓨鏌婇敍鍫滃瘜缁捐法鈻奸敍澶堚偓?*/
     static void update(int[] back, int[] front, int[] ext, boolean[] rec, boolean navi) {
         try {
+            if (OverlayControl.suppressed) {
+                return;
+            }
             NativeBridge.crumb("J.laneUpd", front == null ? 0 : front.length);
             MAIN.removeCallbacks(HIDE_SOON);
             int hard = nativeVis(navi);
@@ -904,6 +910,31 @@ public final class LaneBarOverlay {
 
     /**
      * 鐎靛棗瀹崇悰銉ヤ缉閿涙h 鐟欏棗娴橀弰顖滄暏閸擃垰鐫?display context 閸掓稑缂撻惃鍕剁礄閺堫剛骞嗘晶?280dpi閿涘绱?     * 閼板奔瀵岀仦蹇氭簠闁挻娼弰?190dpi 娑撳瑕嗛弻鎾舵畱閿涘瞼娲块幒?100% 娴兼艾銇?1.47 閸婂秲鈧?     * 鏉╂瑩鍣烽幐?鎼存梻鏁ょ€靛棗瀹?/ 閸擃垰鐫嗙€靛棗瀹?瑜版帊绔撮敍灞煎▏ 100% 閺冩湹绗屾稉璇茬潌鐟欏棜顫庢径褍鐨稉鈧懛娣偓?     */
+    /* v303：一键隐藏（不绘制）：移除车道悬浮窗并释放视图。 */
+    static void setSuppressed(boolean on) {
+        if (on) {
+            detach();
+        }
+    }
+
+    private static void detach() {
+        try {
+            final FrameLayout r = root;
+            final WindowManager w = wm;
+            if (r != null && w != null) {
+                w.removeViewImmediate(r);
+            }
+        } catch (Throwable ignore) {
+        }
+        root = null;
+        laneView = null;
+        barView = null;
+        bgContainer = null;
+        wm = null;
+        display = null;
+        createFailed = false;
+    }
+
     private static float baseScale() {
         /* v263：以 1920x720@280dpi 为基准，把 display context 按自身 density 渲染的视图缩放回基准观感 */
         try {
@@ -914,6 +945,9 @@ public final class LaneBarOverlay {
     }
 
     private static boolean ensureAttached() {
+        if (OverlayControl.suppressed) {
+            return false;
+        }
         if (laneView != null && root != null && wm != null) {
             return true;
         }

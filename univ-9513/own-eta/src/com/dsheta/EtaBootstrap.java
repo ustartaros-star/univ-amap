@@ -166,6 +166,7 @@ public final class EtaBootstrap extends ContentProvider {
         } catch (Throwable ignore) {
         }
                 EtaConfig.load(ctx);
+                OverlayControl.setAll(EtaConfig.overlayOff);   /* v303 */
                 ensureReceiver(ctx);
                 try {
                     String svgDir = ctx.getFilesDir().getAbsolutePath() + "/dsh_svg";
@@ -880,6 +881,11 @@ public final class EtaBootstrap extends ContentProvider {
                     + " state=" + NativeBridge.mainLaneState());
             return;
         }
+        if ("hideall".equals(cmd)) {   /* v303：一键隐藏全部组件（不绘制） */
+            boolean hide = intent.getIntExtra("on", EtaConfig.overlayOff ? 1 : 0) != 0;
+            OverlayControl.apply(context, hide);
+            Log.w(TAG, "hideall on=" + hide);
+        }
         if ("dbgflag".equals(cmd)) {
             boolean noLane = intent.getIntExtra("nolane", EtaConfig.dbgNoLaneHook ? 1 : 0) != 0;
             boolean noNavi = intent.getIntExtra("nonavi", EtaConfig.dbgNoNaviHook ? 1 : 0) != 0;
@@ -1489,6 +1495,7 @@ public final class EtaBootstrap extends ContentProvider {
             i.putExtra("dbgNoLane", EtaConfig.dbgNoLaneHook);
             i.putExtra("dbgNoNavi", EtaConfig.dbgNoNaviHook);
             i.putExtra("dbgNoIcon", EtaConfig.dbgNoIconHook);
+            i.putExtra("overlayOff", EtaConfig.overlayOff);
             i.putExtra("lampFollow", EtaConfig.dnLamp);
             i.putExtra("forceNight", EtaConfig.dnForce);
             i.putExtra("nightStart", EtaConfig.dnStart);

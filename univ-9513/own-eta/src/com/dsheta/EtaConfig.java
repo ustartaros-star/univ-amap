@@ -111,6 +111,8 @@ final class EtaConfig {
     static volatile boolean vehAudio = true;   /* v271：车机导航音源桥（方案A实验） */
     /* 模拟器(houdini)下默认关闭 native 钩子；真车 ARM 自动启用。真车/模拟器可手动打开 */
     static volatile boolean nativeEnhance = false;
+    /* v303：一键隐藏全部组件（不绘制，直接 detach 悬浮窗；投屏/巡航时省资源） */
+    static volatile boolean overlayOff = false;
     /* v299 诊断：临时关闭某些 native 钩子（改后重启高德生效） */
     static volatile boolean dbgNoLaneHook = false;
     static volatile boolean dbgNoNaviHook = false;
@@ -183,6 +185,7 @@ final class EtaConfig {
         redEdge = sp.getBoolean("redEdge", true);
         vehAudio = sp.getBoolean("vehAudio", true);
         nativeEnhance = sp.getBoolean("nativeEnhance", false);
+        overlayOff = sp.getBoolean("overlayOff", false);
         dbgNoLaneHook = sp.getBoolean("dbgNoLaneHook", false);
         dbgNoNaviHook = sp.getBoolean("dbgNoNaviHook", false);
         dbgNoIconHook = sp.getBoolean("dbgNoIconHook", false);
@@ -247,6 +250,7 @@ final class EtaConfig {
                 .putFloat("instPitch", instPitch)
                 .putBoolean("redEdge", redEdge).putBoolean("vehAudio", vehAudio)
                 .putBoolean("nativeEnhance", nativeEnhance)
+                .putBoolean("overlayOff", overlayOff)
                 .putBoolean("dbgNoLaneHook", dbgNoLaneHook)
                 .putBoolean("dbgNoNaviHook", dbgNoNaviHook)
                 .putBoolean("dbgNoIconHook", dbgNoIconHook)
@@ -307,6 +311,12 @@ final class EtaConfig {
     static synchronized void applyViews(Context c, int inst, int main) {
         lvInst = clampInt(inst, 0, 20);
         lvMain = clampInt(main, 0, 17);
+        save(c);
+    }
+
+    /** v303：一键隐藏全部组件（不绘制）配置。 */
+    static synchronized void applyOverlayOff(Context c, boolean off) {
+        overlayOff = off;
         save(c);
     }
 
@@ -414,6 +424,7 @@ final class EtaConfig {
         dnForce = true;
         dnStart = DEF_NIGHT_START;
         dnEnd = DEF_NIGHT_END;
+        overlayOff = false;
         dbgNoLaneHook = false;
         dbgNoNaviHook = false;
         dbgNoIconHook = false;

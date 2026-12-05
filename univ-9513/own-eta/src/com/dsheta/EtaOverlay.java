@@ -35,6 +35,9 @@ public final class EtaOverlay {
 
     static void update(Context appCtx, int remainDis, String etaText, String road) {
         try {
+            if (OverlayControl.suppressed) {
+                return;
+            }
             if (!ensureAttached(appCtx)) {
                 return;
             }
@@ -155,6 +158,9 @@ public final class EtaOverlay {
     }
 
     private static boolean ensureAttached(Context appCtx) {
+        if (OverlayControl.suppressed) {
+            return false;
+        }
         if (view != null && wm != null) {
             return true;
         }
@@ -197,6 +203,28 @@ public final class EtaOverlay {
             Log.w(TAG, "attach failed", t);
             return false;
         }
+    }
+
+    /* v303：一键隐藏（不绘制）：把窗口从 WindowManager 移除并释放视图。 */
+    static void setSuppressed(boolean on) {
+        if (on) {
+            detach();
+        }
+    }
+
+    private static void detach() {
+        try {
+            final View v = view;
+            final WindowManager w = wm;
+            if (v != null && w != null) {
+                w.removeViewImmediate(v);
+            }
+        } catch (Throwable ignore) {
+        }
+        view = null;
+        wm = null;
+        lp = null;
+        display = null;
     }
 
     private static Display pickDisplay(Context ctx) {

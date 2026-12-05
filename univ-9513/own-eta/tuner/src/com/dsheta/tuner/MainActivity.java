@@ -1,5 +1,7 @@
 package com.dsheta.tuner;
 
+/* v48: 左侧顶部常驻「一键隐藏组件（不绘制）」按钮 + 恢复绘制 */
+
 /* v46: 每个组件名下方加红字功能说明（字号 19sp，标题 24sp） */
 
 /* v45: 车道条更名"车道指引"；「恢复默认」一键恢复车道指引全部默认 */
@@ -79,6 +81,10 @@ public class MainActivity extends Activity {
     private int dpiInst = 0;
     private int mapScale = 15;
     private int mapScaleMain = 15;
+    /* v47：一键隐藏全部组件（不绘制） */
+    private boolean overlayOff = false;
+    private Button btnOverlayToggle;
+    private TextView tvOverlayHint;
     private boolean laneShow = true;
     private int laneX = 660, laneY = 24;
     private float laneScale = 1f;
@@ -173,6 +179,8 @@ public class MainActivity extends Activity {
         instLock = intent.getBooleanExtra("instLock", instLock);
         instPitch = intent.getFloatExtra("instPitch", instPitch);
         redEdge = intent.getBooleanExtra("redEdge", redEdge);
+        overlayOff = intent.getBooleanExtra("overlayOff", overlayOff);
+        refreshOverlayToggle();
         dbgNoLaneHook = intent.getBooleanExtra("dbgNoLane", dbgNoLaneHook);
         dbgNoNaviHook = intent.getBooleanExtra("dbgNoNavi", dbgNoNaviHook);
         dbgNoIconHook = intent.getBooleanExtra("dbgNoIcon", dbgNoIconHook);
@@ -262,6 +270,24 @@ public class MainActivity extends Activity {
         TextView appTitle = text("高德仪表调参", 19, 0xFFFFFFFF, true);
         appTitle.setPadding(dp(6), 0, 0, dp(12));
         left.addView(appTitle);
+        /* v48：左侧顶部常驻「一键隐藏组件（不绘制）」按钮（投屏/巡航时省资源） */
+        btnOverlayToggle = button("", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                overlayOff = !overlayOff;
+                sendHideAll();
+                refreshOverlayToggle();
+            }
+        });
+        left.addView(btnOverlayToggle, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        tvOverlayHint = text("隐藏后全部组件不绘制（投屏/巡航时省资源），再点恢复",
+                11, 0xFF8A93A0, false);
+        tvOverlayHint.setPadding(dp(4), dp(6), dp(4), 0);
+        left.addView(tvOverlayHint);
+        refreshOverlayToggle();
+
         TextView menuLabel = text("组件", 12, 0xFF7A8391, false);
         menuLabel.setPadding(dp(6), 0, 0, dp(6));
         left.addView(menuLabel);
@@ -1751,6 +1777,34 @@ public class MainActivity extends Activity {
             status("已发送：副屏视野锁定 " + (instLock ? "开" : "关")
                     + "，级别 " + instLevel
                     + "，俯仰 " + (instPitch < 0 ? "不强制" : String.valueOf(instPitch)));
+        } catch (Throwable t) {
+            status("发送失败：" + t);
+        }
+    }
+
+    /** v47：刷新一键隐藏按钮文案与颜色。 */
+    private void refreshOverlayToggle() {
+        if (btnOverlayToggle == null) {
+            return;
+        }
+        try {
+            btnOverlayToggle.setText(overlayOff
+                    ? "恢复绘制（显示全部组件）"
+                    : "一键隐藏组件（不绘制）");
+            btnOverlayToggle.setTextColor(overlayOff ? 0xFFFF6B6B : 0xFF7CC4FF);
+        } catch (Throwable ignore) {
+        }
+    }
+
+    /** v47：下发一键隐藏（不绘制）设置。 */
+    private void sendHideAll() {
+        try {
+            Intent i = new Intent(CTRL_ACTION);
+            i.setPackage(AMAP_PKG);
+            i.putExtra("CMD", "hideall");
+            i.putExtra("on", overlayOff ? 1 : 0);
+            sendBroadcast(i);
+            status(overlayOff ? "已隐藏全部组件（不绘制）" : "已恢复绘制");
         } catch (Throwable t) {
             status("发送失败：" + t);
         }

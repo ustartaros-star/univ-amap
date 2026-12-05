@@ -49,6 +49,9 @@ final class NavCardOverlay {
                        String mainAdd, String nextDist, String nextRoad, int nextIcon,
                        String nextAdd) {
         try {
+            if (OverlayControl.suppressed) {
+                return;
+            }
             Context ctx = appCtx == null ? appContext : appCtx;
             if (ctx == null) {
                 return;
@@ -77,6 +80,9 @@ final class NavCardOverlay {
 
     /** 新的一帧数据：刷新文字与图标。 */
     private static void render() {
+        if (OverlayControl.suppressed) {
+            return;
+        }
         final NavCardView v = view;
         final Context ctx = appContext;
         if (v == null || ctx == null) {
@@ -227,6 +233,9 @@ final class NavCardOverlay {
     }
 
     private static boolean ensureAttached(Context ctx) {
+        if (OverlayControl.suppressed) {
+            return false;
+        }
         if (view != null && wm != null) {
             return true;
         }
@@ -270,6 +279,28 @@ final class NavCardOverlay {
             Log.w(TAG, "nav attach failed", t);
             return false;
         }
+    }
+
+    /* v303：一键隐藏（不绘制）：把窗口从 WindowManager 移除并释放视图。 */
+    static void setSuppressed(boolean on) {
+        if (on) {
+            detach();
+        }
+    }
+
+    private static void detach() {
+        try {
+            final View v = view;
+            final WindowManager w = wm;
+            if (v != null && w != null) {
+                w.removeViewImmediate(v);
+            }
+        } catch (Throwable ignore) {
+        }
+        view = null;
+        wm = null;
+        lp = null;
+        display = null;
     }
 
     private static Display pickDisplay(Context ctx) {
