@@ -959,3 +959,16 @@ B. 继续深挖原生：hook `libautonavi` 的 `hmi::CFillSAPAItem`（需离线�
 - 调参 v49：一键隐藏按钮文字改为黑色。
 - 验证：导航中 4 轮隐藏/恢复，副屏蓝色像素统计 0（修复前约 42% 画面）。
 
+## v305：崩溃捕获增强（2026-12-05）
+
+- 背景：11:20 模拟器崩溃无任何堆栈（无 tombstone、高德 DumpCrash 无新报告、我方转储未触发）；
+  复现时抓到的是 `libautonavi+0x1592b8`（gframe.qworker4，高德 CGUIPluginLoader 插件加载崩溃，
+  历史多次同地址），崩溃时我方组件尚未工作 → 更像 houdini 环境问题，不是我方代码。
+- v305（功能不变，只加诊断）：
+  - 保存并**链式调用**被替换的上一个信号处理器（高德 DumpCrash），两边报告都不丢；
+  - 启动后 6/20/60s 及之后每 60s **重装信号处理器**，防高德上报器覆盖后我们失效；
+  - 转储同时写 app 私有目录 + /sdcard/nvalogs 多个路径；
+  - 崩溃时额外 logcat 打一行 `NATIVE CRASH sig=… comm=… pc=… 模块+偏移`。
+- 若再崩：`/sdcard/nvalogs/crash_native.log`、dumpcrash 新文件、或
+  `adb logcat -s DshCrash | findstr "NATIVE CRASH"`。
+
