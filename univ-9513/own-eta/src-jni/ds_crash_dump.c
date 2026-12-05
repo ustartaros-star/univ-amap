@@ -20,6 +20,7 @@
 #include <sys/syscall.h>
 #include <sys/stat.h>
 #include <android/log.h>
+#include <pthread.h>
 
 #define DS_CRUMB_MAX 96
 #define DS_CRUMB_TAG 34
@@ -34,6 +35,12 @@ static DsCrumb g_dsCrumbs[DS_CRUMB_MAX];
 static volatile int g_dsCrumbIdx = 0;
 static volatile sig_atomic_t g_dsInCrash = 0;
 static char g_dsSigStack[64 * 1024];
+
+/* v305：保存被我们替换掉的上一个信号处理器（一般是高德 DumpCrash），转储后链式调用 */
+#define DS_MAX_SIG 32
+static struct sigaction g_dsPrevActions[DS_MAX_SIG];
+static volatile int g_dsPrevValid[DS_MAX_SIG];
+static void dsSignalHandler(int sig, siginfo_t *info, void *uctx);
 
 static long long dsNowMs(void) {
     struct timespec t;
@@ -245,21 +252,22 @@ static void dsThreadName(char *out, int cap) {
     }
 }
 
-static int dsOpenCrashLog(void) {
+/** 把同一份内容写到所有可写的落盘路径（私有目录 + sdcard 都留一份）。 */
+static void dsWriteCrashEverywhere(const char *buf, int len) {
     static const char *paths[] = {
-            "/sdcard/nvalogs/crash_native.log",
             "/data/user/0/com.autonavi.amapauto/files/crash_native.log",
             "/data/data/com.autonavi.amapauto/files/crash_native.log",
+            "/sdcard/nvalogs/crash_native.log",
             "/data/local/tmp/dsh_crash_native.log",
             "/sdcard/crash_native.log"
     };
     for (int i = 0; i < (int) (sizeof(paths) / sizeof(paths[0])); i++) {
         int fd = open(paths[i], O_WRONLY | O_CREAT | O_APPEND, 0666);
         if (fd >= 0) {
-            return fd;
+            dsWriteAll(fd, buf, len);
+            close(fd);
         }
     }
-    return -1;
 }
 
 static void dsSignalHandler(int sig, siginfo_t *info, void *uctx) {
@@ -348,10 +356,27 @@ static void dsSignalHandler(int sig, siginfo_t *info, void *uctx) {
     }
     pos = dsAppendStr(buf, pos, sizeof(buf), "==== END ====\n");
 
-    int fd = dsOpenCrashLog();
-    if (fd >= 0) {
-        dsWriteAll(fd, buf, pos);
-        close(fd);
+    dsWriteCrashEverywhere(buf, pos);
+
+    /* 额外打一行 logcat（文件写失败时至少这里能看到） */
+    dsMapFind(pc, mod, sizeof(mod), &off);
+    __android_log_print(ANDROID_LOG_ERROR, "DshCrash",
+                        "NATIVE CRASH sig=%d comm=%s pc=%p %s+0x%x", sig, tname,
+                        (void *) pc, mod, (unsigned) off);
+
+    /* v305：链式调用被我们替换掉的上一个处理器（一般是高德 DumpCrash），避免丢失高德报告 */
+    if (sig > 0 && sig < DS_MAX_SIG && g_dsPrevValid[sig]) {
+        struct sigaction *pa = &g_dsPrevActions[sig];
+        void *prevFn = (void *) ((pa->sa_flags & SA_SIGINFO)
+                                 ? (void *) pa->sa_sigaction : (void *) pa->sa_handler);
+        if (prevFn != 0 && prevFn != (void *) dsSignalHandler
+            && pa->sa_handler != SIG_DFL && pa->sa_handler != SIG_IGN) {
+            if (pa->sa_flags & SA_SIGINFO) {
+                pa->sa_sigaction(sig, info, uctx);
+            } else {
+                pa->sa_handler(sig);
+            }
+        }
     }
 
     /* 恢复默认处理并重发，让系统/车机正常走 tombstone 流程 */
@@ -387,14 +412,45 @@ static void dsInstallCrashHandler(void) {
     sigemptyset(&sa.sa_mask);
     int sigs[5] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
     for (int i = 0; i < 5; i++) {
-        sigaction(sigs[i], &sa, 0);
+        int sig = sigs[i];
+        struct sigaction old;
+        memset(&old, 0, sizeof(old));
+        if (sigaction(sig, 0, &old) == 0) {
+            void *oldFn = (void *) ((old.sa_flags & SA_SIGINFO)
+                                    ? (void *) old.sa_sigaction : (void *) old.sa_handler);
+            if (oldFn != (void *) dsSignalHandler && old.sa_handler != SIG_DFL
+                && old.sa_handler != SIG_IGN) {
+                g_dsPrevActions[sig] = old;
+                g_dsPrevValid[sig] = 1;
+            }
+        }
+        sigaction(sig, &sa, 0);
     }
-    __android_log_print(ANDROID_LOG_WARN, "DshCrash", "native crash dumper installed (v299)");
+    __android_log_print(ANDROID_LOG_WARN, "DshCrash", "native crash dumper installed (v305)");
+}
+
+static void *dsCrashReinstallThread(void *arg) {
+    (void) arg;
+    /* 6s / 20s / 60s 之后每 60s 重装一次，防止高德崩溃上报器后来安装/卸载 handler 让我们失效 */
+    int waits[3] = {6, 14, 40};
+    for (int k = 0; k < 3; k++) {
+        sleep(waits[k]);
+        dsInstallCrashHandler();
+    }
+    for (;;) {
+        sleep(60);
+        dsInstallCrashHandler();
+    }
+    return 0;
 }
 
 __attribute__((constructor)) static void dsCrashDumpCtor(void) {
     dsInstallCrashHandler();
     dshCrumb("N.boot", 1);
+    pthread_t th;
+    if (pthread_create(&th, 0, dsCrashReinstallThread, 0) == 0) {
+        pthread_detach(th);
+    }
 }
 
 /* Java 侧面包屑：NativeBridge.crumb(tag, v) */
