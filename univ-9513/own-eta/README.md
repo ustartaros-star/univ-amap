@@ -950,3 +950,12 @@ B. 继续深挖原生：hook `libautonavi` 的 `hmi::CFillSAPAItem`（需离线�
 - 新增 `OverlayControl.java` 统一挂起/恢复；5 个 overlay 类加 `setSuppressed/detach` 与入口短路。
 - 模拟器验证：窗口数 20→14、恢复自动 attach、重启保持隐藏、按钮状态同步；含 v302 崩溃修复。
 
+## v304 + 调参 v49：修复"隐藏再恢复后副屏大块蓝色矩形" + 按钮黑字 — 2026-12-05
+
+- 原因：一键隐藏时 LaneBarOverlay.detach() 未清理车道条缓存，恢复后 showBar() 把未初始化的 barView
+  显示出来（异常尺寸约 1920x720），而 LaneBarView.onDraw 先画整块蓝底再判断内容 → 出现大片蓝色。
+- 修复：detach() 清全部缓存；showBar() 仅 laneCount>0 才显示；onDraw 空内容不画背景、
+  异常尺寸(>2400x420)跳过绘制并告警；lanetree 改 dump 整个窗口树。
+- 调参 v49：一键隐藏按钮文字改为黑色。
+- 验证：导航中 4 轮隐藏/恢复，副屏蓝色像素统计 0（修复前约 42% 画面）。
+
