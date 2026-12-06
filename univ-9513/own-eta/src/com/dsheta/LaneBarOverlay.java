@@ -402,6 +402,8 @@ public final class LaneBarOverlay {
         }
         rawSprites = raw;
         renderBar(true);
+        DshLog.w("Lane", "rebuild navi=" + navi + " n=" + raw.size()
+                + " panel=" + panelW + "x" + mh);
         Log.w(TAG, "lane rebuild navi=" + navi + " n=" + raw.size()
                 + " panel=" + panelW + "x" + mh + " " + lastChildKey);
     }
@@ -634,7 +636,10 @@ public final class LaneBarOverlay {
             }
             /* 娑撹鐫嗘潪锕備壕閺夛紕鏁ら惃鍕Ц co.g/h/i/j閿涘牏鏁?ob.l(LaneInfo) 閸愭瑥鍙嗛敍澶涚礉閸忔湹鑵?j 閺勵垪鈧粍甯归懡鎰簠闁挴鈧繃鏆熺紒鍕剁幢
                閹存垳婊戦崥鍕礀鐠嬪啯瀣侀崚鎵畱 LaneInfo 閸嬭泛褰?recommend=null閿涘奔绱扮€佃壈鍤ч崗銊╁劥閻㈢粯鍨氶幒銊ㄥ礃閼硅绱欓惂鍊熷閿涘鈧?               娴兼ê鍘涚拠?co 閻ㄥ嫰娼ら幀浣规殶缂佸嫸绱濇穱婵婄槈娑撳簼瀵岀仦蹇庣閼锋番鈧?*/
-            Object[] co = readCoArrays();
+            /* v306：co.g/h/i/j 是高德主屏导航车道数据；巡航态可能停留在最后一次导航值。
+             * 仅导航态用它校正，巡航态必须用 AndroidWidgetCruise 回调里的 LaneInfo 数组，
+             * 否则仪表车道会一直显示导航最后一段（用户反馈：巡航换了几条路仍显示 左/直/直）。 */
+            Object[] co = navi ? readCoArrays() : null;
             if (co != null) {
                 if (co[0] != null) {
                     back = (int[]) co[0];

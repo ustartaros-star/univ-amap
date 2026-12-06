@@ -972,3 +972,16 @@ B. 继续深挖原生：hook `libautonavi` 的 `hmi::CFillSAPAItem`（需离线�
 - 若再崩：`/sdcard/nvalogs/crash_native.log`、dumpcrash 新文件、或
   `adb logcat -s DshCrash | findstr "NATIVE CRASH"`。
 
+## v306：日志日期 / 仪表视野锁定(pitch) / 巡航车道 三问题修复 — 2026-12-06
+
+1. **日志加日期**：`ds_log.c` 行首 `HH:mm:ss.SSS` → `yyyy-MM-dd HH:mm:ss.SSS`，跨天可追溯。
+2. **仪表视野锁定**：原来 tick 只在 level 漂移>0.12 时才重设 pitch；地库进出/3D 切换会只改 pitch 不改 level，
+   导致"没锁住"直到手动重应用。修复：`nativeViewTick/nativeInstTick` 每次 tick(2.5s) 独立纠偏 pitch，
+   日志 `main/inst pitch enforced xN target=…`。
+3. **巡航车道条不更新**：`LaneBarOverlay.update()` 原来无条件用高德静态 `co.g/h/i/j` 覆盖回调数组，
+   而巡航态 co.* 是导航残留数据 → 仪表车道冻结（左/直/直）。修复：仅导航态用 co 校正，
+   巡航态使用 AndroidWidgetCruise 回调的 LaneInfo 数组；并新增 nvalogs 记录
+   `[Lane] cb navi=… front=… rec=…`、`[Lane] rebuild navi=… n=… panel=…`。
+4. 验证（模拟器）：日志出现日期、`main/inst pitch enforced x1 target=89.0`；巡航车道逻辑按代码路径修正，
+   需真车巡航换路复测（新日志可直接看到内容回调）。
+

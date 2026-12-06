@@ -275,7 +275,9 @@ void dshLogWrite(const char *tag, const char *fmt, ...) {
     clock_gettime(CLOCK_REALTIME, &ts);
     struct tm tmv;
     localtime_r(&ts.tv_sec, &tmv);
-    int off = snprintf(line, sizeof(line), "%02d:%02d:%02d.%03d [%s] ",
+    /* v306：日志行带日期，便于跨天排查 */
+    int off = snprintf(line, sizeof(line), "%04d-%02d-%02d %02d:%02d:%02d.%03d [%s] ",
+                       tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday,
                        tmv.tm_hour, tmv.tm_min, tmv.tm_sec,
                        (int) (ts.tv_nsec / 1000000), tag ? tag : "-");
     if (off < 0 || off >= (int) sizeof(line)) {

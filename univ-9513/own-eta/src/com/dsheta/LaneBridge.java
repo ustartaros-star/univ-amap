@@ -155,6 +155,9 @@ public final class LaneBridge {
                     + java.util.Arrays.toString(rec);
             if (!key.equals(lastKey)) {
                 lastKey = key;
+                DshLog.w("Lane", "cb navi=" + navi + " front="
+                        + java.util.Arrays.toString(front) + " rec="
+                        + java.util.Arrays.toString(rec));
                 Log.w(TAG, "lane cb navi=" + navi
                         + " front=" + java.util.Arrays.toString(front)
                         + " back=" + (back == null ? "null" : java.util.Arrays.toString(back))

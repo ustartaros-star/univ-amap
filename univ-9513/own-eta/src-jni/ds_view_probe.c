@@ -384,6 +384,8 @@ static volatile float g_instLevel = -1.0f;
 static volatile float g_instPitch = -1.0f;
 static volatile int g_instApplied = 0;
 static volatile int g_instWatchReapply = 0;
+static volatile int g_viewPitchTicks = 0;   /* v306 */
+static volatile int g_instPitchTicks = 0;   /* v306 */
 
 static int viewApplyInst(void) {
     void *imv = viewFindInstMapView();
@@ -629,11 +631,15 @@ Java_com_dsheta_NativeBridge_nativeViewTick(JNIEnv *env, jclass clazz) {
     float want = viewClampLevel(mv, g_viewLevel);
     if (want >= 0.0f && cur >= 0.0f && fabsf(cur - want) > 0.12f) {
         viewSetLevel(mv, want);
-        if (g_viewPitch >= 0.0f) {
-            viewSetPitch(mv, viewClampPitch(mv, g_viewPitch));
-        }
         __sync_add_and_fetch(&g_viewWatchReapplied, 1);
         viewLog("tick main reapply cur=%.2f -> %.2f", cur, want);
+    }
+    /* v306：俯仰角独立纠偏（地库/3D 切换会只改 pitch 不改 level，不能只在 level 漂移时才设） */
+    if (g_viewPitch >= 0.0f) {
+        viewSetPitch(mv, viewClampPitch(mv, g_viewPitch));
+        if ((++g_viewPitchTicks == 1) || (g_viewPitchTicks % 40) == 0) {
+            viewLog("main pitch enforced x%d target=%.1f", g_viewPitchTicks, g_viewPitch);
+        }
     }
     if (viewGetDynamicLock(mv) != 1) {
         viewSetDynamicLock(mv, 1);
@@ -656,11 +662,15 @@ Java_com_dsheta_NativeBridge_nativeInstTick(JNIEnv *env, jclass clazz) {
     float want = viewClampLevel(imv, g_instLevel);
     if (want >= 0.0f && cur >= 0.0f && fabsf(cur - want) > 0.12f) {
         viewSetLevel(imv, want);
-        if (g_instPitch >= 0.0f) {
-            viewSetPitch(imv, viewClampPitch(imv, g_instPitch));
-        }
         __sync_add_and_fetch(&g_instWatchReapply, 1);
         viewLog("tick inst reapply cur=%.2f -> %.2f", cur, want);
+    }
+    /* v306：俯仰角独立纠偏（用户反馈：从地库出来 level 没变但 pitch 被改，直到手动重应用才锁住） */
+    if (g_instPitch >= 0.0f) {
+        viewSetPitch(imv, viewClampPitch(imv, g_instPitch));
+        if ((++g_instPitchTicks == 1) || (g_instPitchTicks % 40) == 0) {
+            viewLog("inst pitch enforced x%d target=%.1f", g_instPitchTicks, g_instPitch);
+        }
     }
     if (viewGetDynamicLock(imv) != 1) {
         viewSetDynamicLock(imv, 1);
