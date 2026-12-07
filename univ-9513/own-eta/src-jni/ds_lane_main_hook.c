@@ -34,7 +34,7 @@
 #define LANE_CRUISE_HIDE         0x6dc328UL
 #define LANE_HSL_NOTIFY          0xa0ea40UL
 
-#define LANE_HOOK_MAX 40
+#define LANE_HOOK_MAX 96   /* v309probe：给实验钩子留足槽位 */
 
 typedef struct LaneHookSlot {
     void *target;

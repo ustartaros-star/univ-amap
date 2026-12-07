@@ -1003,3 +1003,17 @@ B. 继续深挖原生：hook `libautonavi` 的 `hmi::CFillSAPAItem`（需离线�
   车道级数据（LNDS tile/高精）需服务端授权下载；设备上无 GLndsConfig.xml/lnds 数据。
 - 建议：短期不做；想看车道级用 DiPlay 手机投屏；若投入先 0.5–1 天云控开关探测确认服务端是否封锁。
 
+## 车道级云控开关 逆向 hook 探测（第一步）— 2026-12-07
+
+- 静态：写了 ARM64 ADRP+ADD/LDR xref 查找器，定位 libAutoDice.so 内 17 个车道级引擎关键函数
+  （ILaneNavi/ILaneCruise/ILaneRender 创建、LNDS 云下载开关、车道配置解析、
+  全场景能力、车道渲染场景 open/close、LaneDataLoaderCloud 等）。
+- 运行时：实验探针包 v309probe3 在库加载后尽早装 17 个热补丁（通用 8 寄存器透明转发），
+  其中 6 个强制 true（LNDS 下载/统计、ILaneRender::create），其余只记录调用；
+  日志 `DshLL` / nvalogs `[LaneLevel]`。
+- 模拟器：hooks 安装成功；日志采集受 houdini/多进程/车机协议影响不稳定，结论待真车测试：
+  装 probe → 导航 5–10 分钟 → 抓 `adb logcat -d -s DshLL`；判定规则见
+  《车道级云控开关逆向hook-探测报告-2026-12-07.md》。
+- 正式源码已移除探针（归档 `_work/experiments/ds_lanelevel_probe_v309.c`）；
+  `LANE_HOOK_MAX` 40→96（避免实验钩子占满槽位）。正式版仍为 v307。
+
