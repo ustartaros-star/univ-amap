@@ -195,6 +195,12 @@ public final class LaneBridge {
     }
 
     private static boolean isInNavi() {
+        /* v307：优先用 native OnStartNavi/OnEndStopNavi 钩子维护的精确状态，
+         * 避免导航刚结束时反射 isInNavi() 仍为 true，把巡航车道当导航态（用 co 残留覆盖）。 */
+        try {
+            return EtaBootstrap.navActive;
+        } catch (Throwable ignore) {
+        }
         try {
             Class<?> cls = Class.forName("com.autonavi.amapauto.widget.jni.AndroidWidgetNavi");
             Method m = cls.getMethod("isInNavi");

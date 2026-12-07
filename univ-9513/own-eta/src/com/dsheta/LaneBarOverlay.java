@@ -120,6 +120,13 @@ public final class LaneBarOverlay {
             if (!ensureAttached()) {
                 return;
             }
+            /* v307：内容已缓存但自绘位图还没生成时（如内容回调早于可见信号），先从缓存重建再显示 */
+            if (barView != null && barView.laneCount() == 0
+                    && lastFront != null && lastFront.length > 0) {
+                DshLog.w("Lane", "showBar rebuild from cache navi=" + lastNavi
+                        + " front=" + java.util.Arrays.toString(lastFront));
+                rebuildSprites(lastNavi);
+            }
             /* v304：只有真的设置过车道内容才显示，避免显示未布局的空卡片 */
             if (barView != null && barView.laneCount() > 0) {
                 barView.setVisibility(View.VISIBLE);
@@ -623,13 +630,10 @@ public final class LaneBarOverlay {
             NativeBridge.crumb("J.laneUpd", front == null ? 0 : front.length);
             MAIN.removeCallbacks(HIDE_SOON);
             int hard = nativeVis(navi);
-            if (hard == 0) {
-                if (!showSignalRecent()) {
-                    Log.w(TAG, "lane update ignored (native hidden) navi=" + navi);
-                    hideView();
-                }
-                return;
-            }
+            /* v307：即使主屏当前隐藏，也要把最新车道内容处理并缓存（只控制是否显示）。
+             * 否则"内容回调早于可见信号"时新内容被丢弃，之后 showBar 只能显示旧图
+             * （表现为巡航换了几条路，仪表车道还停在旧内容）。 */
+            boolean nativeHidden = (hard == 0 && !showSignalRecent());
             if (!EtaConfig.laneShow) {
                 hideView();
                 return;
@@ -717,6 +721,10 @@ public final class LaneBarOverlay {
             }
             if (root != null) {
                 root.requestLayout();
+            }
+            if (nativeHidden) {
+                /* 内容已更新但主屏当前不显示：先隐藏，等可见信号来了 showBar 直接用最新图 */
+                hideView();
             }
             MAIN.removeCallbacks(SIZE_LOG);
             MAIN.postDelayed(SIZE_LOG, 800L);

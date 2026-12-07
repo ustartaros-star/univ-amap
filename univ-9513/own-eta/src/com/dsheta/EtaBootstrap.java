@@ -440,7 +440,7 @@ public final class EtaBootstrap extends ContentProvider {
     /** 记录最近的 MainMapActivity（供悬浮地图插件恢复 SurfaceView 用）。 */
     private static volatile java.lang.ref.WeakReference<android.app.Activity> lastMapAct;
     /** 上一次广播是否处于导航态（用于只在导航结束时清一次车道条） */
-    private static boolean navActive;
+    static boolean navActive;   /* v307：供 LaneBridge 判定当前是导航还是巡航（精确） */
 
     public static void noteMapActivity(android.app.Activity a) {
         try {

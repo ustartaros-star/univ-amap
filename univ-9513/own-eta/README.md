@@ -985,3 +985,21 @@ B. 继续深挖原生：hook `libautonavi` 的 `hmi::CFillSAPAItem`（需离线�
 4. 验证（模拟器）：日志出现日期、`main/inst pitch enforced x1 target=89.0`；巡航车道逻辑按代码路径修正，
    需真车巡航换路复测（新日志可直接看到内容回调）。
 
+## v307：车道指引巡航/导航复查修复；车道级导航调研 — 2026-12-07
+
+### 车道指引复查（已修）
+- **主屏隐藏期间不再丢弃内容**：`update()` 原在 `hard==0` 时 `hideView(); return;`，而高德常先回调内容后回调可见性，
+  内容被丢弃 → 之后 showBar 显示旧图（巡航换路不更新）。v307 改为始终缓存最新内容，只控制显示；
+  `showBar()` 若有缓存内容而自绘位图未生成，先 rebuildSprites 再显示。
+- **导航/巡航判定**：`LaneBridge.isInNavi()` 改用 native `OnStartNavi/OnEndStopNavi` 维护的
+  `EtaBootstrap.navActive`（精确），反射兜底；避免导航刚结束时误用导航态 co.* 残留。
+- 新增 nvalogs 记录 `[Lane] cb navi=… front=… rec=…`、`[Lane] rebuild …`、`showBar rebuild from cache …`。
+- 真车复测：导航路口、导航结束进巡航连续换路、巡航显隐切换三种场景。
+
+### 车道级导航调研（结论：本地无法打开）
+- 车机版内含车道级引擎（libAutoDice 的 lanenavi/LNDS/LaneRender、lane_navi_config.bin、
+  bl::LNDSDataOnline 等），但**无 Java/UI 入口**（dex 无 Lnds/LaneLevel 引用、资源无"车道级"文案），
+  且开关由云端下发（CloudSwitchForLane* / LANE_SUPPORT_FULL_SCENARIO_LANE_NAVIGATION），
+  车道级数据（LNDS tile/高精）需服务端授权下载；设备上无 GLndsConfig.xml/lnds 数据。
+- 建议：短期不做；想看车道级用 DiPlay 手机投屏；若投入先 0.5–1 天云控开关探测确认服务端是否封锁。
+
