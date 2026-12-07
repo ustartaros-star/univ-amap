@@ -151,7 +151,7 @@ class RouteTrafficBarView extends View {
             p = finishDistance / (float) totalDistance;
         }
         p = Math.max(0f, Math.min(1f, p));
-        float markR = Math.max(w * 0.42f, 5f);
+        float markR = Math.max(w * 0.5f, 5f);   /* 车标圆形直径≈条宽，与主屏一致 */
         float avail = Math.max(0f, innerH - markR * 2f);
         float cy = innerB - markR - p * avail;
         paint.setColor(markBg);
