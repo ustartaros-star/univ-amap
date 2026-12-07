@@ -149,7 +149,7 @@ class RouteTrafficBarView extends View {
             p2 = finishDistance / (float) totalDistance;
         }
         p2 = Math.max(0f, Math.min(1f, p2));
-        float markR = Math.max(w * 0.54f, 6f);
+        float markR = Math.max(w * 0.64f, 6f);   /* 车标圆整体放大（直径≈1.28×条宽） */
         float avail = Math.max(0f, innerH - markR * 2f);
         float cy = innerB - markR - p2 * avail;
         paint.setColor(markBg);
@@ -162,11 +162,11 @@ class RouteTrafficBarView extends View {
         stroke.setStyle(Paint.Style.FILL);
 
         /* 车标内蓝色三角镖（尖角朝上，与主屏车标一致） */
-        float a = markR * 0.74f;
+        float a = markR;
         markPath.reset();
-        markPath.moveTo(0f, -a * 0.72f);          /* 顶点 */
-        markPath.lineTo(a * 0.56f, a * 0.52f);     /* 右下 */
-        markPath.lineTo(-a * 0.56f, a * 0.52f);    /* 左下 */
+        markPath.moveTo(0f, -a * 0.80f);           /* 顶点（接近圆顶，留少量间距） */
+        markPath.lineTo(a * 0.70f, a * 0.62f);      /* 右下（接近圆边） */
+        markPath.lineTo(-a * 0.70f, a * 0.62f);     /* 左下 */
         markPath.close();
         paint.setColor(markFg);
         canvas.save();
