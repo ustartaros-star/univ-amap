@@ -11,8 +11,11 @@ import android.view.View;
 /**
  * 自绘「全程路况条」——样式对齐主屏右侧竖条：
  *   白色圆角描边轨道 + 按路况分段着色 + 白色圆形车标（内为蓝色飞镖箭头，随行程上移）。
- * 车标圆比条更宽（可穿出路况条两侧），窗口宽度会自动包含圆的外溢部分。
- * 宽高完全按配置动态绘制（默认 24x452，与主屏条实测一致）。
+ *
+ * 车标圆比条更宽（可穿出条两侧），且**圆心对准当前路点**：
+ *   - 起点(进度0)时圆心在柱子最底部，圆一半伸到柱子外下方；
+ *   - 终点(进度1)时圆心在柱子最顶部。
+ * 因此 View 在上下左右都预留了车标圆的外溢空间，窗口位置相应偏移，保证圆不被裁切。
  */
 class RouteTrafficBarView extends View {
 
@@ -36,7 +39,10 @@ class RouteTrafficBarView extends View {
     private int barW = 24;
     private int barH = 452;
     private int markR = 19;
-    private int viewW = 38;
+    private int padX = 0;
+    private int padY = 0;
+    private int viewW = 24;
+    private int viewH = 452;
     private int markBg = 0xFFFFFFFF;
     private int markFg = 0xFF2B70FF;
 
@@ -51,21 +57,39 @@ class RouteTrafficBarView extends View {
         return Math.max(r, 6);
     }
 
-    /** 窗口需要多宽：车标圆左右外溢部分也要包含进来，否则会被窗口裁掉。 */
+    private static int[] metricsFor(int w, int h) {
+        int r = markerRadiusFor(w, h);
+        int px = Math.max(0, r - w / 2 + 2);   /* 左右外溢 */
+        int py = r + 2;                        /* 上下外溢（圆心在柱底/柱顶时圆外溢） */
+        return new int[]{r, px, py, w + 2 * px, h + 2 * py};
+    }
+
+    /** 窗口需要的宽/高（含车标圆外溢）。 */
     static int windowWidthFor(int w, int h) {
-        return Math.max(w, markerRadiusFor(w, h) * 2 + 2);
+        return metricsFor(w, h)[3];
+    }
+
+    static int windowHeightFor(int w, int h) {
+        return metricsFor(w, h)[4];
+    }
+
+    /** 车标圆占用的上下留白（窗口 y 需要向上偏移这么多）。 */
+    static int windowPadY(int w, int h) {
+        return metricsFor(w, h)[2];
     }
 
     void setBarSize(int w, int h) {
         int nw = Math.max(4, w);
         int nh = Math.max(24, h);
-        int nr = markerRadiusFor(nw, nh);
-        int nvw = Math.max(nw, nr * 2 + 2);
-        if (nw != barW || nh != barH || nr != markR || nvw != viewW) {
+        int[] m = metricsFor(nw, nh);
+        if (nw != barW || nh != barH || m[0] != markR || m[3] != viewW || m[4] != viewH) {
             barW = nw;
             barH = nh;
-            markR = nr;
-            viewW = nvw;
+            markR = m[0];
+            padX = m[1];
+            padY = m[2];
+            viewW = m[3];
+            viewH = m[4];
             requestLayout();
             invalidate();
         }
@@ -87,7 +111,7 @@ class RouteTrafficBarView extends View {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        setMeasuredDimension(viewW, barH);
+        setMeasuredDimension(viewW, viewH);
     }
 
     private static int colorFor(int s) {
@@ -116,21 +140,22 @@ class RouteTrafficBarView extends View {
         if (w <= 0 || h <= 0) {
             return;
         }
-        float offX = (getWidth() - w) / 2f;
-        float left = offX;
-        float right = offX + w;
+        float left = padX;
+        float right = padX + w;
+        float top = padY;
+        float bottom = padY + h;
         float outerR = w / 2f;
         /* 白色轨道（主屏：24px 宽里白色描边 4px、内芯 16px） */
         int border = Math.max(2, Math.round(w * 4f / 24f));
         stroke.setStyle(Paint.Style.FILL);
         stroke.setColor(Color.WHITE);
-        rect.set(left, 0, right, h);
+        rect.set(left, top, right, bottom);
         canvas.drawRoundRect(rect, outerR, outerR, stroke);
 
         float innerL = left + border;
-        float innerT = border;
+        float innerT = top + border;
         float innerR = right - border;
-        float innerB = h - border;
+        float innerB = bottom - border;
         float innerW = innerR - innerL;
         float innerH = innerB - innerT;
         if (innerW <= 0 || innerH <= 0) {
@@ -165,14 +190,13 @@ class RouteTrafficBarView extends View {
         }
         canvas.restore();
 
-        /* 白色圆形车标（比条宽、可穿出条外；内部蓝色飞镖箭头） */
+        /* 白色圆形车标：圆心=当前路点（起点在柱底、终点在柱顶），圆比条宽、穿出条外 */
         float p2 = 0f;
         if (totalDistance > 0) {
             p2 = finishDistance / (float) totalDistance;
         }
         p2 = Math.max(0f, Math.min(1f, p2));
-        float avail = Math.max(0f, innerH - markR * 2f);
-        float cy = innerB - markR - p2 * avail;
+        float cy = bottom - p2 * h;      /* p=0 -> 柱底；p=1 -> 柱顶 */
         float cx = left + w / 2f;
         paint.setColor(markBg);
         canvas.drawCircle(cx, cy, markR, paint);

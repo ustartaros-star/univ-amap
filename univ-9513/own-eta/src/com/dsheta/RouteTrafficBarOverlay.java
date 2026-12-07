@@ -45,6 +45,11 @@ final class RouteTrafficBarOverlay {
         return EtaConfig.tmcX - (winW - EtaConfig.tmcW) / 2;
     }
 
+    /** 窗口 y：车标圆在柱底/柱顶会上下外溢，这里反向偏移让“条”仍在 tmcY。 */
+    private static int windowY() {
+        return EtaConfig.tmcY - RouteTrafficBarView.windowPadY(EtaConfig.tmcW, EtaConfig.tmcH);
+    }
+
     /** TMC 分段数据更新（主线程）。 */
     static void update(final int[] status, final float[] percent, final int[] distance,
                        final int total, final int finish) {
@@ -86,8 +91,10 @@ final class RouteTrafficBarOverlay {
             v.setMarkerColors(EtaConfig.tmcMarkBg, EtaConfig.tmcMarkFg);
             try {
                 int nx = windowX();
-                if (lp != null && lp.x != nx) {
+                int ny = windowY();
+                if (lp != null && (lp.x != nx || lp.y != ny)) {
                     lp.x = nx;
+                    lp.y = ny;
                     wm.updateViewLayout(v, lp);
                 }
             } catch (Throwable ignore) {
@@ -139,7 +146,7 @@ final class RouteTrafficBarOverlay {
                 return;
             }
             p.x = windowX();
-            p.y = EtaConfig.tmcY;
+            p.y = windowY();
             v.setBarSize(EtaConfig.tmcW, EtaConfig.tmcH);
             v.setMarkerColors(EtaConfig.tmcMarkBg, EtaConfig.tmcMarkFg);
             if (hasData) {
@@ -214,7 +221,7 @@ final class RouteTrafficBarOverlay {
                     PixelFormat.TRANSLUCENT);
             p.gravity = Gravity.TOP | Gravity.START;
             p.x = windowX();
-            p.y = EtaConfig.tmcY;
+            p.y = windowY();
             w.addView(v, p);
             view = v;
             wm = w;
