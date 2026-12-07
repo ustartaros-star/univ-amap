@@ -1,0 +1,176 @@
+package com.dsheta;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.view.View;
+
+/**
+ * 自绘「全程路况条」——样式对齐主屏右侧竖条：
+ *   白色圆角描边轨道 + 按路况分段着色 + 顶部蓝色终点小圆点 + 底部白色圆形车标（内为蓝色导航箭头）。
+ * 宽高完全按配置动态绘制（默认 24x452，与主屏条实测一致）。
+ */
+class RouteTrafficBarView extends View {
+
+    private static final int COLOR_CLEAR = 0xFF1ABF54;   /* 畅通 */
+    private static final int COLOR_SLOW = 0xFFFFC800;    /* 缓行 */
+    private static final int COLOR_JAM = 0xFFFF3C00;     /* 拥堵 */
+    private static final int COLOR_HEAVY = 0xFF8B1E1E;   /* 严重拥堵 */
+    private static final int COLOR_UNKNOWN = 0xFFB8B8B8; /* 未知/起点 */
+
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path clipPath = new Path();
+    private final Path arrowPath = new Path();
+    private final RectF rect = new RectF();
+
+    private int[] status = new int[0];
+    private float[] percent = new float[0];
+    private int totalDistance = 0;
+    private int finishDistance = 0;
+    private int barW = 24;
+    private int barH = 452;
+    private int markBg = 0xFFFFFFFF;
+    private int markFg = 0xFF2B70FF;
+
+    RouteTrafficBarView(Context c) {
+        super(c);
+    }
+
+    void setBarSize(int w, int h) {
+        int nw = Math.max(4, w);
+        int nh = Math.max(24, h);
+        if (nw != barW || nh != barH) {
+            barW = nw;
+            barH = nh;
+            requestLayout();
+            invalidate();
+        }
+    }
+
+    void setMarkerColors(int bg, int fg) {
+        markBg = bg;
+        markFg = fg;
+        invalidate();
+    }
+
+    void setData(int[] st, float[] pc, int total, int finish) {
+        status = st == null ? new int[0] : st;
+        percent = pc == null ? new float[0] : pc;
+        totalDistance = total;
+        finishDistance = finish;
+        invalidate();
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        setMeasuredDimension(barW, barH);
+    }
+
+    private static int colorFor(int s) {
+        switch (s) {
+            case 1:
+                return COLOR_CLEAR;
+            case 2:
+                return COLOR_SLOW;
+            case 3:
+                return COLOR_JAM;
+            case 4:
+                return COLOR_HEAVY;
+            case 10:
+                return COLOR_UNKNOWN;
+            default:
+                return COLOR_UNKNOWN;
+        }
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        int w = barW;
+        int h = barH;
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        float outerR = w / 2f;
+        /* 白色轨道（主屏：24px 宽里白色描边 4px、内芯 16px） */
+        int border = Math.max(2, Math.round(w * 4f / 24f));
+        stroke.setStyle(Paint.Style.FILL);
+        stroke.setColor(Color.WHITE);
+        rect.set(0, 0, w, h);
+        canvas.drawRoundRect(rect, outerR, outerR, stroke);
+
+        float innerL = border;
+        float innerT = border;
+        float innerR = w - border;
+        float innerB = h - border;
+        float innerW = innerR - innerL;
+        float innerH = innerB - innerT;
+        if (innerW <= 0 || innerH <= 0) {
+            return;
+        }
+
+        /* 内芯按路况分段：从底(起点)到顶(终点)依次绘制 */
+        canvas.save();
+        rect.set(innerL, innerT, innerR, innerB);
+        float rr = Math.max(0, Math.min(innerW, innerH) / 2f);
+        clipPath.reset();
+        clipPath.addRoundRect(rect, rr, rr, Path.Direction.CW);
+        canvas.clipPath(clipPath);
+        paint.setColor(COLOR_UNKNOWN);
+        canvas.drawRect(innerL, innerT, innerR, innerB, paint);
+
+        int n = Math.min(status.length, percent.length);
+        if (n > 0 && totalDistance > 0) {
+            float y = innerB;
+            for (int i = 0; i < n; i++) {
+                float segH = Math.max(0f, percent[i]) * innerH;
+                if (segH <= 0f) {
+                    continue;
+                }
+                paint.setColor(colorFor(status[i]));
+                canvas.drawRect(innerL, y - segH, innerR, y, paint);
+                y -= segH;
+                if (y <= innerT) {
+                    break;
+                }
+            }
+        }
+        canvas.restore();
+
+        /* 顶部蓝色终点小圆点（主屏条顶部的小蓝点） */
+        float capR = Math.max(2f, w * 0.17f);
+        paint.setColor(markFg);
+        canvas.drawCircle(w / 2f, border + capR * 0.9f, capR, paint);
+
+        /* 底部/当前位置：白色圆形车标 + 蓝色导航箭头（随进度上下移动） */
+        float p = 0f;
+        if (totalDistance > 0) {
+            p = finishDistance / (float) totalDistance;
+        }
+        p = Math.max(0f, Math.min(1f, p));
+        float markR = Math.max(w * 0.42f, 5f);
+        float avail = Math.max(0f, innerH - markR * 2f);
+        float cy = innerB - markR - p * avail;
+        paint.setColor(markBg);
+        canvas.drawCircle(w / 2f, cy, markR, paint);
+        /* 车标内蓝色导航箭头 */
+        paint.setColor(markFg);
+        float a = markR * 0.72f;
+        arrowPath.reset();
+        arrowPath.moveTo(0f, -a * 0.62f);
+        arrowPath.lineTo(a * 0.55f, a * 0.22f);
+        arrowPath.lineTo(a * 0.18f, a * 0.22f);
+        arrowPath.lineTo(a * 0.18f, a * 0.62f);
+        arrowPath.lineTo(-a * 0.18f, a * 0.62f);
+        arrowPath.lineTo(-a * 0.18f, a * 0.22f);
+        arrowPath.lineTo(-a * 0.55f, a * 0.22f);
+        arrowPath.close();
+        canvas.save();
+        canvas.translate(w / 2f, cy);
+        canvas.drawPath(arrowPath, paint);
+        canvas.restore();
+    }
+}

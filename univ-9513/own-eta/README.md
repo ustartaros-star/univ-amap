@@ -1017,3 +1017,16 @@ B. 继续深挖原生：hook `libautonavi` 的 `hmi::CFillSAPAItem`（需离线�
 - 正式源码已移除探针（归档 `_work/experiments/ds_lanelevel_probe_v309.c`）；
   `LANE_HOOK_MAX` 40→96（避免实验钩子占满槽位）。正式版仍为 v307。
 
+## v310：自绘「全程路况条」+ 调参 v50 — 2026-12-07
+
+- 数据：`AndroidProtocolExe.sendTmcSegment` smali 钩子 → `TmcBridge`（TmcSegmentData 分段路况解析，
+  status/percent/distance + total/finish），构建脚本自动打钩（tools/patch_tmc_hook.py）。
+- 自绘：`RouteTrafficBarView` 对齐主屏样式（白色圆角描边 + 分段路况色 + 顶部蓝色终点圆点 +
+  底部白色圆形车标内蓝色箭头），车标按 finish/total 随行程移动；W/H 改变时全部几何动态重算。
+- Overlay：`RouteTrafficBarOverlay` 挂 display 1；默认 X=48、Y=79、W=24、H=452（主屏条实测宽高，
+  仪表左侧垂直居中）；导航结束/6s 无数据/一键隐藏自动隐藏。
+- 配置：EtaConfig.tmcShow/tmcX/tmcY/tmcW/tmcH/tmcMarkBg/tmcMarkFg（默认白底 0xFF2B70FF 蓝箭头）。
+- 调参 v50：新增「全程路况」页（X/Y/W/H、车标背景/前景 RGB+预览、显示开关、应用/读取/恢复默认）。
+- 模拟器验证：TMC 数据正常；finish 0→255 车标上移约 14px（与比例计算一致）；改 60×300 + 黑底黄箭头
+  即时重绘；显示开关隐藏/恢复有效。
+

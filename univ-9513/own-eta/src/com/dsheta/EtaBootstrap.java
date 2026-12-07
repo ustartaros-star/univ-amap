@@ -95,6 +95,7 @@ public final class EtaBootstrap extends ContentProvider {
                     NavCardOverlay.hide();
                     SpeedLimitOverlay.hide();
                     ServiceAreaOverlay.hide();
+                    RouteTrafficBarOverlay.hide();   /* v310 */
                     LaneBarOverlay.clear();
                 } else {
                     MAIN.postDelayed(this, 250L);
@@ -130,6 +131,7 @@ public final class EtaBootstrap extends ContentProvider {
                         NavCardOverlay.hide();
                         SpeedLimitOverlay.hide();
                         ServiceAreaOverlay.hide();
+                        RouteTrafficBarOverlay.hide();   /* v310 */
                         Log.w(TAG, "native navi end -> cards hidden");
                         NativeBridge.crumb("J.naviEnd", 0);
                         DshLog.w("NaviSignal", "native navi end -> cards hidden");
@@ -1422,6 +1424,16 @@ public final class EtaBootstrap extends ContentProvider {
             int laneBg = intent.getIntExtra(EX_LANE_BG, EtaConfig.laneBg);
             int laneFg = intent.getIntExtra(EX_LANE_FG, EtaConfig.laneFg);
             EtaConfig.applyLane(context, laneShow, laneX, laneY, laneSc, laneA, laneBg, laneFg);
+            /* v310：全程路况条 */
+            boolean tmcShow = intent.getBooleanExtra("tmcShow", EtaConfig.tmcShow);
+            int tmcX = intent.getIntExtra("tmcX", EtaConfig.tmcX);
+            int tmcY = intent.getIntExtra("tmcY", EtaConfig.tmcY);
+            int tmcW = intent.getIntExtra("tmcW", EtaConfig.tmcW);
+            int tmcH = intent.getIntExtra("tmcH", EtaConfig.tmcH);
+            int tmcMarkBg = intent.getIntExtra("tmcMarkBg", EtaConfig.tmcMarkBg);
+            int tmcMarkFg = intent.getIntExtra("tmcMarkFg", EtaConfig.tmcMarkFg);
+            EtaConfig.applyTmc(context, tmcShow, tmcX, tmcY, tmcW, tmcH, tmcMarkBg, tmcMarkFg);
+            RouteTrafficBarOverlay.applyConfig();
             LaneBarOverlay.applyConfig();
             SpeedLimitOverlay.applyConfig();
             EtaOverlay.applyConfig();
@@ -1492,6 +1504,13 @@ public final class EtaBootstrap extends ContentProvider {
             i.putExtra(EX_LANE_ALPHA, EtaConfig.laneAlpha);
             i.putExtra(EX_LANE_BG, EtaConfig.laneBg);
             i.putExtra(EX_LANE_FG, EtaConfig.laneFg);
+            i.putExtra("tmcShow", EtaConfig.tmcShow);
+            i.putExtra("tmcX", EtaConfig.tmcX);
+            i.putExtra("tmcY", EtaConfig.tmcY);
+            i.putExtra("tmcW", EtaConfig.tmcW);
+            i.putExtra("tmcH", EtaConfig.tmcH);
+            i.putExtra("tmcMarkBg", EtaConfig.tmcMarkBg);
+            i.putExtra("tmcMarkFg", EtaConfig.tmcMarkFg);
             i.putExtra("dbgNoLane", EtaConfig.dbgNoLaneHook);
             i.putExtra("dbgNoNavi", EtaConfig.dbgNoNaviHook);
             i.putExtra("dbgNoIcon", EtaConfig.dbgNoIconHook);

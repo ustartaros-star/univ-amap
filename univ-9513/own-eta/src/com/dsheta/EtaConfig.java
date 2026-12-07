@@ -47,6 +47,14 @@ final class EtaConfig {
     static final int DEF_LANE_ALPHA = 255;
     static final int DEF_LANE_BG = 0;   /* 0=沿用默认蓝底（自绘） */
     static final int DEF_LANE_FG = 0xFFFFFFFF;   /* 箭头前景色（自绘） */
+    /* v310：全程路况条（自绘，默认仪表左侧垂直居中；宽高=主屏实测 24x452） */
+    static final boolean DEF_TMC_ON = true;
+    static final int DEF_TMC_X = 48;
+    static final int DEF_TMC_Y = 79;   /* (610-452)/2 = 79，左侧垂直居中 */
+    static final int DEF_TMC_W = 24;
+    static final int DEF_TMC_H = 452;
+    static final int DEF_TMC_MARK_BG = 0xFFFFFFFF;
+    static final int DEF_TMC_MARK_FG = 0xFF2B70FF;
 
     // 日夜模式（2026-12-02 按用户调参结果固化：强制夜间 14:30-08:00）
     static final int DEF_NIGHT_START = 870;   /* 14:30 */
@@ -93,6 +101,13 @@ final class EtaConfig {
     static volatile int laneAlpha = DEF_LANE_ALPHA;
     static volatile int laneBg = DEF_LANE_BG;
     static volatile int laneFg = DEF_LANE_FG;
+    static volatile boolean tmcShow = DEF_TMC_ON;
+    static volatile int tmcX = DEF_TMC_X;
+    static volatile int tmcY = DEF_TMC_Y;
+    static volatile int tmcW = DEF_TMC_W;
+    static volatile int tmcH = DEF_TMC_H;
+    static volatile int tmcMarkBg = DEF_TMC_MARK_BG;
+    static volatile int tmcMarkFg = DEF_TMC_MARK_FG;
     static volatile boolean dnLamp = true;   /* v263：默认开启（跟随车辆大灯） */
     static volatile boolean dnForce = true;
     static volatile int dnStart = DEF_NIGHT_START;
@@ -172,6 +187,13 @@ final class EtaConfig {
         laneAlpha = sp.getInt("laneAlpha", DEF_LANE_ALPHA);
         laneBg = sp.getInt("laneBg", DEF_LANE_BG);
         laneFg = sp.getInt("laneFg", DEF_LANE_FG);
+        tmcShow = sp.getBoolean("tmcShow", DEF_TMC_ON);
+        tmcX = sp.getInt("tmcX", DEF_TMC_X);
+        tmcY = sp.getInt("tmcY", DEF_TMC_Y);
+        tmcW = clampInt(sp.getInt("tmcW", DEF_TMC_W), 4, 200);
+        tmcH = clampInt(sp.getInt("tmcH", DEF_TMC_H), 40, 610);
+        tmcMarkBg = sp.getInt("tmcMarkBg", DEF_TMC_MARK_BG);
+        tmcMarkFg = sp.getInt("tmcMarkFg", DEF_TMC_MARK_FG);
         dnLamp = sp.getBoolean("dnLamp", true);
         dnForce = sp.getBoolean("dnForce", true);
         dnStart = sp.getInt("dnStart", DEF_NIGHT_START);
@@ -241,6 +263,10 @@ final class EtaConfig {
                 .putFloat("laneScale", laneScale)
                 .putInt("laneAlpha", laneAlpha).putInt("laneBg", laneBg)
                 .putInt("laneFg", laneFg)
+                .putBoolean("tmcShow", tmcShow)
+                .putInt("tmcX", tmcX).putInt("tmcY", tmcY)
+                .putInt("tmcW", tmcW).putInt("tmcH", tmcH)
+                .putInt("tmcMarkBg", tmcMarkBg).putInt("tmcMarkFg", tmcMarkFg)
                 .putBoolean("dnLamp", dnLamp).putBoolean("dnForce", dnForce)
                 .putInt("dnStart", dnStart).putInt("dnEnd", dnEnd)
                 .putBoolean("viewLock", viewLock)
@@ -330,6 +356,19 @@ final class EtaConfig {
     }
 
     /** 车道条：开关/位置/缩放/透明度/背景色/前景色（bg=0 用默认蓝底；fg 默认白色）。 */
+    /** v310：全程路况条 显示/位置/宽高/车标颜色。 */
+    static synchronized void applyTmc(Context c, boolean show, int x, int y, int w, int h,
+                                     int markBg, int markFg) {
+        tmcShow = show;
+        tmcX = clampInt(x, 0, 1920);
+        tmcY = clampInt(y, 0, 720);
+        tmcW = clampInt(w, 4, 200);
+        tmcH = clampInt(h, 40, 610);
+        tmcMarkBg = (markBg >>> 24) == 0 ? DEF_TMC_MARK_BG : markBg;
+        tmcMarkFg = (markFg >>> 24) == 0 ? DEF_TMC_MARK_FG : markFg;
+        save(c);
+    }
+
     static synchronized void applyLane(Context c, boolean show, int x, int y, float sc,
                                        int a, int bg, int fg) {
         laneShow = show;
@@ -420,6 +459,13 @@ final class EtaConfig {
         laneAlpha = DEF_LANE_ALPHA;
         laneBg = DEF_LANE_BG;
         laneFg = DEF_LANE_FG;
+        tmcShow = DEF_TMC_ON;
+        tmcX = DEF_TMC_X;
+        tmcY = DEF_TMC_Y;
+        tmcW = DEF_TMC_W;
+        tmcH = DEF_TMC_H;
+        tmcMarkBg = DEF_TMC_MARK_BG;
+        tmcMarkFg = DEF_TMC_MARK_FG;
         dnLamp = false;
         dnForce = true;
         dnStart = DEF_NIGHT_START;

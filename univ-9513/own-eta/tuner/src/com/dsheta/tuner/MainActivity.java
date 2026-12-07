@@ -1,5 +1,7 @@
 package com.dsheta.tuner;
 
+/* v50: 新增「全程路况」组件页（XY/W/H + 车标背景/前景色 + 显示/恢复默认） */
+
 /* v49: 左侧顶部常驻「一键隐藏组件（不绘制）」按钮（黑字） + 恢复绘制 */
 
 /* v46: 每个组件名下方加红字功能说明（字号 19sp，标题 24sp） */
@@ -49,11 +51,12 @@ public class MainActivity extends Activity {
     private static final String CMP_NAV = "导航卡";
     private static final String CMP_LIM = "限速道路";
     private static final String CMP_LANE = "车道指引";
+    private static final String CMP_TMC = "全程路况";
     private static final String CMP_OTHER = "其它设置";
     private static final String CMP_SRV = "服务区";
 
-    private static final String[] CMP_NAMES = {"ETA", "导航卡", "服务区", "限速道路", "车道指引", "其它设置"};
-    private static final boolean[] CMP_ENABLED = {true, true, true, true, true, true};
+    private static final String[] CMP_NAMES = {"ETA", "导航卡", "服务区", "限速道路", "车道指引", "全程路况", "其它设置"};
+    private static final boolean[] CMP_ENABLED = {true, true, true, true, true, true, true};
 
     private String selected = CMP_ETA;
 
@@ -94,6 +97,17 @@ public class MainActivity extends Activity {
     /* v39：车道指引前景色（箭头/分隔线，巡航与导航共用） */
     private int laneFgR = 255, laneFgG = 255, laneFgB = 255;
     private android.widget.CheckBox cbLaneShow, cbLaneBg;
+    /* v50：全程路况条（XY/W/H + 车标背景/前景色） */
+    private boolean tmcShow = true;
+    private int tmcX = 48, tmcY = 79, tmcW = 24, tmcH = 452;
+    private int tmcMarkBgR = 255, tmcMarkBgG = 255, tmcMarkBgB = 255;
+    private int tmcMarkFgR = 43, tmcMarkFgG = 112, tmcMarkFgB = 255;
+    private android.widget.CheckBox cbTmcShow;
+    private SeekBar sbTmcX, sbTmcY, sbTmcW, sbTmcH;
+    private SeekBar sbTmcBgR, sbTmcBgG, sbTmcBgB, sbTmcFgR, sbTmcFgG, sbTmcFgB;
+    private TextView tvTmcX, tvTmcY, tvTmcW, tvTmcH;
+    private TextView tvTmcBgR, tvTmcBgG, tvTmcBgB, tvTmcFgR, tvTmcFgG, tvTmcFgB;
+    private View vTmcBgPreview, vTmcFgPreview;
     private boolean dnLamp = true;   /* 默认开启：跟随大灯 */
     private boolean dnForce = false;
     private int dnStart = 1050;
@@ -196,6 +210,19 @@ public class MainActivity extends Activity {
             laneBgG = (lbg >> 8) & 0xFF;
             laneBgB = lbg & 0xFF;
         }
+        tmcShow = intent.getBooleanExtra("tmcShow", tmcShow);
+        tmcX = intent.getIntExtra("tmcX", tmcX);
+        tmcY = intent.getIntExtra("tmcY", tmcY);
+        tmcW = intent.getIntExtra("tmcW", tmcW);
+        tmcH = intent.getIntExtra("tmcH", tmcH);
+        int tbg = intent.getIntExtra("tmcMarkBg", 0xFFFFFFFF);
+        tmcMarkBgR = (tbg >> 16) & 0xFF;
+        tmcMarkBgG = (tbg >> 8) & 0xFF;
+        tmcMarkBgB = tbg & 0xFF;
+        int tfg = intent.getIntExtra("tmcMarkFg", 0xFF2B70FF);
+        tmcMarkFgR = (tfg >> 16) & 0xFF;
+        tmcMarkFgG = (tfg >> 8) & 0xFF;
+        tmcMarkFgB = tfg & 0xFF;
         int lfg = intent.getIntExtra("laneFg", 0xFFFFFFFF);
         laneFgR = (lfg >> 16) & 0xFF;
         laneFgG = (lfg >> 8) & 0xFF;
@@ -650,6 +677,144 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void buildTmcContent() {
+        TextView hint = text("全程路况条：样式与主屏右侧路况条一致（白色描边 + 分段路况色 + 底部圆形车标），"
+                        + "车标随行程移动；仅在导航且路况数据有效时显示。",
+                13, 0xFF8A93A0, false);
+        hint.setPadding(0, dp(4), 0, dp(10));
+        contentBox.addView(hint);
+
+        LinearLayout panelPos = groupBox("位置与大小（仪表副屏 1920x720）");
+        tvTmcX = new TextView(this);
+        sbTmcX = addSliderRow(panelPos, "X 偏移（px）", 0, X_MAX, tvTmcX);
+        tvTmcY = new TextView(this);
+        sbTmcY = addSliderRow(panelPos, "Y 偏移（px）", 0, Y_MAX, tvTmcY);
+        tvTmcW = new TextView(this);
+        sbTmcW = addSliderRow(panelPos, "宽度 W（px，主屏=24）", 4, 200, tvTmcW);
+        tvTmcH = new TextView(this);
+        sbTmcH = addSliderRow(panelPos, "高度 H（px，主屏=452）", 40, 610, tvTmcH);
+        cbTmcShow = new android.widget.CheckBox(this);
+        cbTmcShow.setText("显示全程路况条");
+        cbTmcShow.setChecked(tmcShow);
+        cbTmcShow.setTextColor(0xFFE0E6F0);
+        panelPos.addView(cbTmcShow);
+        contentBox.addView(panelPos);
+
+        LinearLayout panelColor = groupBox("车标颜色（底部圆形车标）");
+        panelColor.addView(text("车标背景色（圆形底）", 13, 0xFF8A93A0, false));
+        vTmcBgPreview = colorPreview(0xFFFFFFFF);
+        panelColor.addView(vTmcBgPreview, previewParams());
+        tvTmcBgR = new TextView(this);
+        sbTmcBgR = addSliderRow(panelColor, "R", 0, RGB_MAX, tvTmcBgR);
+        tvTmcBgG = new TextView(this);
+        sbTmcBgG = addSliderRow(panelColor, "G", 0, RGB_MAX, tvTmcBgG);
+        tvTmcBgB = new TextView(this);
+        sbTmcBgB = addSliderRow(panelColor, "B", 0, RGB_MAX, tvTmcBgB);
+        panelColor.addView(text("车标前景色（箭头 / 顶部终点圆点）", 13, 0xFF8A93A0, false));
+        vTmcFgPreview = colorPreview(0xFF2B70FF);
+        panelColor.addView(vTmcFgPreview, previewParams());
+        tvTmcFgR = new TextView(this);
+        sbTmcFgR = addSliderRow(panelColor, "R", 0, RGB_MAX, tvTmcFgR);
+        tvTmcFgG = new TextView(this);
+        sbTmcFgG = addSliderRow(panelColor, "G", 0, RGB_MAX, tvTmcFgG);
+        tvTmcFgB = new TextView(this);
+        sbTmcFgB = addSliderRow(panelColor, "B", 0, RGB_MAX, tvTmcFgB);
+        contentBox.addView(panelColor);
+
+        SeekBar.OnSeekBarChangeListener l = new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (!syncing) {
+                    captureTmc();
+                }
+                syncLabels();
+                updateTmcPreview();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+            }
+        };
+        SeekBar[] all = {sbTmcX, sbTmcY, sbTmcW, sbTmcH,
+                sbTmcBgR, sbTmcBgG, sbTmcBgB, sbTmcFgR, sbTmcFgG, sbTmcFgB};
+        for (SeekBar sb : all) {
+            sb.setOnSeekBarChangeListener(l);
+        }
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setPadding(0, dp(14), 0, dp(6));
+        buttons.addView(button("应用", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                captureTmc();
+                sendCfg("apply");
+            }
+        }), rowParams());
+        buttons.addView(button("读取当前", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                query();
+            }
+        }), rowParams());
+        buttons.addView(button("恢复默认", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                tmcShow = true;
+                tmcX = 48;
+                tmcY = 79;
+                tmcW = 24;
+                tmcH = 452;
+                tmcMarkBgR = tmcMarkBgG = tmcMarkBgB = 255;
+                tmcMarkFgR = 43;
+                tmcMarkFgG = 112;
+                tmcMarkFgB = 255;
+                refreshSliders();
+                sendCfg("apply");
+                status("已恢复全程路况条默认设置");
+            }
+        }), rowParams());
+        contentBox.addView(buttons);
+        tvStatus = text("", 14, 0xFF7DD3A0, false);
+        tvStatus.setPadding(0, dp(4), 0, 0);
+        contentBox.addView(tvStatus);
+        refreshSliders();
+    }
+
+    private void captureTmc() {
+        if (sbTmcX == null) {
+            return;
+        }
+        tmcX = sbTmcX.getProgress();
+        tmcY = sbTmcY.getProgress();
+        tmcW = sbTmcW.getProgress() + 4;
+        tmcH = sbTmcH.getProgress() + 40;
+        tmcMarkBgR = sbTmcBgR.getProgress();
+        tmcMarkBgG = sbTmcBgG.getProgress();
+        tmcMarkBgB = sbTmcBgB.getProgress();
+        tmcMarkFgR = sbTmcFgR.getProgress();
+        tmcMarkFgG = sbTmcFgG.getProgress();
+        tmcMarkFgB = sbTmcFgB.getProgress();
+        if (cbTmcShow != null) {
+            tmcShow = cbTmcShow.isChecked();
+        }
+    }
+
+    private void updateTmcPreview() {
+        if (vTmcBgPreview != null && sbTmcBgR != null) {
+            setPreviewColor(vTmcBgPreview, 0xFF000000 | (sbTmcBgR.getProgress() << 16)
+                    | (sbTmcBgG.getProgress() << 8) | sbTmcBgB.getProgress());
+        }
+        if (vTmcFgPreview != null && sbTmcFgR != null) {
+            setPreviewColor(vTmcFgPreview, 0xFF000000 | (sbTmcFgR.getProgress() << 16)
+                    | (sbTmcFgG.getProgress() << 8) | sbTmcFgB.getProgress());
+        }
+    }
+
     private void buildLaneContent() {
         TextView hint = text("副屏车道指引条：巡航与导航统一使用自绘卡样式（圆角底色 + 等宽车道箭头），"
                         + "位置 / 缩放 / 透明度 / 背景色 / 前景色共用一套配置，应用后立即生效。\n"
@@ -846,6 +1011,9 @@ public class MainActivity extends Activity {
         if (CMP_LANE.equals(name)) {
             return "在仪表盘中显示当前道路的车道信息，巡航状态下只有车道信息，导航状态下会高亮推荐车道，只有在有多车道的路段会显示，与中控一致";
         }
+        if (CMP_TMC.equals(name)) {
+            return "在仪表盘上显示导航全程路况条：按分段路况着色、白色描边，底部车标随行程移动，只有在导航状态且路况数据有效时显示";
+        }
         return null;
     }
 
@@ -858,6 +1026,12 @@ public class MainActivity extends Activity {
         vFgPreview = vBgPreview = null;
         tvStatus = null;
         cbLaneShow = cbLaneBg = null;
+        cbTmcShow = null;
+        sbTmcX = sbTmcY = sbTmcW = sbTmcH = null;
+        sbTmcBgR = sbTmcBgG = sbTmcBgB = sbTmcFgR = sbTmcFgG = sbTmcFgB = null;
+        tvTmcX = tvTmcY = tvTmcW = tvTmcH = null;
+        tvTmcBgR = tvTmcBgG = tvTmcBgB = tvTmcFgR = tvTmcFgG = tvTmcFgB = null;
+        vTmcBgPreview = vTmcFgPreview = null;
         cbDnLamp = cbDnForce = null;
         cbDbgNoLane = cbDbgNoNavi = cbDbgNoIcon = null;
         btnNightStart = btnNightEnd = null;
@@ -884,6 +1058,10 @@ public class MainActivity extends Activity {
         }
         if (CMP_LANE.equals(selected)) {
             buildLaneContent();
+            return;
+        }
+        if (CMP_TMC.equals(selected)) {
+            buildTmcContent();
             return;
         }
         if (CMP_OTHER.equals(selected)) {
@@ -1384,6 +1562,10 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        if (CMP_TMC.equals(selected)) {
+            captureTmc();
+            return;
+        }
         if (sbX == null) {
             return;
         }
@@ -1562,6 +1744,29 @@ public class MainActivity extends Activity {
             updateLanePreview();
             return;
         }
+        if (CMP_TMC.equals(selected)) {
+            syncing = true;
+            try {
+                sbTmcX.setProgress(clamp(tmcX, 0, X_MAX));
+                sbTmcY.setProgress(clamp(tmcY, 0, Y_MAX));
+                sbTmcW.setProgress(clamp(tmcW - 4, 0, 196));
+                sbTmcH.setProgress(clamp(tmcH - 40, 0, 570));
+                sbTmcBgR.setProgress(clamp(tmcMarkBgR, 0, 255));
+                sbTmcBgG.setProgress(clamp(tmcMarkBgG, 0, 255));
+                sbTmcBgB.setProgress(clamp(tmcMarkBgB, 0, 255));
+                sbTmcFgR.setProgress(clamp(tmcMarkFgR, 0, 255));
+                sbTmcFgG.setProgress(clamp(tmcMarkFgG, 0, 255));
+                sbTmcFgB.setProgress(clamp(tmcMarkFgB, 0, 255));
+                if (cbTmcShow != null) {
+                    cbTmcShow.setChecked(tmcShow);
+                }
+            } finally {
+                syncing = false;
+            }
+            syncLabels();
+            updateTmcPreview();
+            return;
+        }
         sbX.setProgress(clamp(x, 0, X_MAX));
         sbY.setProgress(clamp(y, 0, Y_MAX));
         if (sbScale != null) {
@@ -1736,6 +1941,13 @@ public class MainActivity extends Activity {
         i.putExtra("laneBg", laneBgCustom
                 ? (0xFF000000 | (laneBgR << 16) | (laneBgG << 8) | laneBgB) : 0);
         i.putExtra("laneFg", 0xFF000000 | (laneFgR << 16) | (laneFgG << 8) | laneFgB);
+        i.putExtra("tmcShow", tmcShow);
+        i.putExtra("tmcX", tmcX);
+        i.putExtra("tmcY", tmcY);
+        i.putExtra("tmcW", tmcW);
+        i.putExtra("tmcH", tmcH);
+        i.putExtra("tmcMarkBg", 0xFF000000 | (tmcMarkBgR << 16) | (tmcMarkBgG << 8) | tmcMarkBgB);
+        i.putExtra("tmcMarkFg", 0xFF000000 | (tmcMarkFgR << 16) | (tmcMarkFgG << 8) | tmcMarkFgB);
         i.putExtra("restartAmap", restartRequested);
         restartRequested = false;
             }

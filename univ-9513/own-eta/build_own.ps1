@@ -52,6 +52,8 @@ if ($LASTEXITCODE -ne 0) { throw 'patch smali hook failed' }
 if ($LASTEXITCODE -ne 0) { throw 'patch lane hook failed' }
 & $Python "$own\tools\patch_lane_driveway.py"
 if ($LASTEXITCODE -ne 0) { throw 'patch lane driveway failed' }
+& $Python "$own\tools\patch_tmc_hook.py"
+if ($LASTEXITCODE -ne 0) { throw 'patch tmc hook failed' }
 & $Python "$own\tools\patch_daynight_manifest.py"
 if ($LASTEXITCODE -ne 0) { throw 'patch daynight manifest failed' }
 & $Python "$own\tools\patch_audio_focus.py"

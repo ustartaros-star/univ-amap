@@ -61,7 +61,12 @@ final class OverlayControl {
             Log.w(TAG, "lim suppress failed", t);
         }
         try {
-            LaneBarOverlay.setSuppressed(on);
+            try {
+            RouteTrafficBarOverlay.setSuppressed(on);
+        } catch (Throwable t) {
+            Log.w(TAG, "tmc bar suppress failed", t);
+        }
+        LaneBarOverlay.setSuppressed(on);
         } catch (Throwable t) {
             Log.w(TAG, "lane suppress failed", t);
         }
