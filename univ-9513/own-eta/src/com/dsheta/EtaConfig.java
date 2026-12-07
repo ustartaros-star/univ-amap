@@ -188,12 +188,17 @@ final class EtaConfig {
         laneBg = sp.getInt("laneBg", DEF_LANE_BG);
         laneFg = sp.getInt("laneFg", DEF_LANE_FG);
         tmcShow = sp.getBoolean("tmcShow", DEF_TMC_ON);
-        tmcX = sp.getInt("tmcX", DEF_TMC_X);
-        tmcY = sp.getInt("tmcY", DEF_TMC_Y);
-        tmcW = clampInt(sp.getInt("tmcW", DEF_TMC_W), 4, 200);
-        tmcH = clampInt(sp.getInt("tmcH", DEF_TMC_H), 40, 610);
-        tmcMarkBg = sp.getInt("tmcMarkBg", DEF_TMC_MARK_BG);
-        tmcMarkFg = sp.getInt("tmcMarkFg", DEF_TMC_MARK_FG);
+        tmcX = clampInt(sp.getInt("tmcX", DEF_TMC_X), 0, 1920);
+        tmcY = clampInt(sp.getInt("tmcY", DEF_TMC_Y), 0, 720);
+        int _tw = sp.getInt("tmcW", DEF_TMC_W);
+        int _th = sp.getInt("tmcH", DEF_TMC_H);
+        /* 自愈：旧版本/异常广播可能把 W/H 写成 0 或极小值，导致路况条看不见 */
+        tmcW = (_tw < 8 || _tw > 200) ? DEF_TMC_W : _tw;
+        tmcH = (_th < 80 || _th > 610) ? DEF_TMC_H : _th;
+        int _mb = sp.getInt("tmcMarkBg", DEF_TMC_MARK_BG);
+        int _mf = sp.getInt("tmcMarkFg", DEF_TMC_MARK_FG);
+        tmcMarkBg = (_mb >>> 24) == 0 ? DEF_TMC_MARK_BG : _mb;
+        tmcMarkFg = (_mf >>> 24) == 0 ? DEF_TMC_MARK_FG : _mf;
         dnLamp = sp.getBoolean("dnLamp", true);
         dnForce = sp.getBoolean("dnForce", true);
         dnStart = sp.getInt("dnStart", DEF_NIGHT_START);
@@ -362,8 +367,9 @@ final class EtaConfig {
         tmcShow = show;
         tmcX = clampInt(x, 0, 1920);
         tmcY = clampInt(y, 0, 720);
-        tmcW = clampInt(w, 4, 200);
-        tmcH = clampInt(h, 40, 610);
+        /* 防御：0 值（异常广播）不要压成 4x40 的“隐形条”，回落默认 */
+        tmcW = w <= 0 ? DEF_TMC_W : clampInt(w, 4, 200);
+        tmcH = h <= 0 ? DEF_TMC_H : clampInt(h, 40, 610);
         tmcMarkBg = (markBg >>> 24) == 0 ? DEF_TMC_MARK_BG : markBg;
         tmcMarkFg = (markFg >>> 24) == 0 ? DEF_TMC_MARK_FG : markFg;
         save(c);

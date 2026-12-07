@@ -1425,13 +1425,21 @@ public final class EtaBootstrap extends ContentProvider {
             int laneFg = intent.getIntExtra(EX_LANE_FG, EtaConfig.laneFg);
             EtaConfig.applyLane(context, laneShow, laneX, laneY, laneSc, laneA, laneBg, laneFg);
             /* v310：全程路况条 */
-            boolean tmcShow = intent.getBooleanExtra("tmcShow", EtaConfig.tmcShow);
-            int tmcX = intent.getIntExtra("tmcX", EtaConfig.tmcX);
-            int tmcY = intent.getIntExtra("tmcY", EtaConfig.tmcY);
-            int tmcW = intent.getIntExtra("tmcW", EtaConfig.tmcW);
-            int tmcH = intent.getIntExtra("tmcH", EtaConfig.tmcH);
-            int tmcMarkBg = intent.getIntExtra("tmcMarkBg", EtaConfig.tmcMarkBg);
-            int tmcMarkFg = intent.getIntExtra("tmcMarkFg", EtaConfig.tmcMarkFg);
+            /* v311：只有本次广播确实带了 tmc 字段才覆盖，避免其它组件“恢复默认/应用”把路况条参数写坏 */
+            boolean tmcShow = intent.hasExtra("tmcShow")
+                    ? intent.getBooleanExtra("tmcShow", EtaConfig.tmcShow) : EtaConfig.tmcShow;
+            int tmcX = intent.hasExtra("tmcX")
+                    ? intent.getIntExtra("tmcX", EtaConfig.tmcX) : EtaConfig.tmcX;
+            int tmcY = intent.hasExtra("tmcY")
+                    ? intent.getIntExtra("tmcY", EtaConfig.tmcY) : EtaConfig.tmcY;
+            int tmcW = intent.hasExtra("tmcW")
+                    ? intent.getIntExtra("tmcW", EtaConfig.tmcW) : EtaConfig.tmcW;
+            int tmcH = intent.hasExtra("tmcH")
+                    ? intent.getIntExtra("tmcH", EtaConfig.tmcH) : EtaConfig.tmcH;
+            int tmcMarkBg = intent.hasExtra("tmcMarkBg")
+                    ? intent.getIntExtra("tmcMarkBg", EtaConfig.tmcMarkBg) : EtaConfig.tmcMarkBg;
+            int tmcMarkFg = intent.hasExtra("tmcMarkFg")
+                    ? intent.getIntExtra("tmcMarkFg", EtaConfig.tmcMarkFg) : EtaConfig.tmcMarkFg;
             EtaConfig.applyTmc(context, tmcShow, tmcX, tmcY, tmcW, tmcH, tmcMarkBg, tmcMarkFg);
             RouteTrafficBarOverlay.applyConfig();
             LaneBarOverlay.applyConfig();

@@ -98,6 +98,7 @@ public class MainActivity extends Activity {
     private int laneFgR = 255, laneFgG = 255, laneFgB = 255;
     private android.widget.CheckBox cbLaneShow, cbLaneBg;
     /* v50：全程路况条（XY/W/H + 车标背景/前景色） */
+    private float DSH_TUNER_VIEW_NOW = -1f;
     private boolean tmcShow = true;
     private int tmcX = 48, tmcY = 79, tmcW = 24, tmcH = 452;
     private int tmcMarkBgR = 255, tmcMarkBgG = 255, tmcMarkBgB = 255;
@@ -236,8 +237,9 @@ public class MainActivity extends Activity {
         viewPitch = intent.getFloatExtra("viewPitch", viewPitch);
         float viewNow = intent.getFloatExtra("viewNow", -1f);
             refreshSliders();
-            status("已读取当前配置"
-                    + (viewNow >= 0 ? String.format(java.util.Locale.US, "，主屏当前比例尺 %.1f", viewNow) : ""));
+            if (viewNow >= 0) {
+                DSH_TUNER_VIEW_NOW = viewNow;
+            }
         }
     };
 
@@ -737,6 +739,11 @@ public class MainActivity extends Activity {
 
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
+                if (!syncing) {
+                    captureTmc();
+                    sendCfg("apply");
+                    status("已应用：全程路况设置");
+                }
             }
         };
         SeekBar[] all = {sbTmcX, sbTmcY, sbTmcW, sbTmcH,
@@ -753,12 +760,14 @@ public class MainActivity extends Activity {
             public void onClick(View v) {
                 captureTmc();
                 sendCfg("apply");
+                status("已应用：全程路况设置");
             }
         }), rowParams());
         buttons.addView(button("读取当前", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 query();
+                status("已读取当前配置");
             }
         }), rowParams());
         buttons.addView(button("恢复默认", new View.OnClickListener() {
@@ -775,7 +784,7 @@ public class MainActivity extends Activity {
                 tmcMarkFgB = 255;
                 refreshSliders();
                 sendCfg("apply");
-                status("已恢复全程路况条默认设置");
+                status("已恢复默认：X=48 Y=79 W=24 H=452");
             }
         }), rowParams());
         contentBox.addView(buttons);
@@ -1639,6 +1648,29 @@ public class MainActivity extends Activity {
     }
 
     private void refreshSliders() {
+        if (CMP_TMC.equals(selected)) {
+            syncing = true;
+            try {
+                sbTmcX.setProgress(clamp(tmcX, 0, X_MAX));
+                sbTmcY.setProgress(clamp(tmcY, 0, Y_MAX));
+                sbTmcW.setProgress(clamp(tmcW - 4, 0, 196));
+                sbTmcH.setProgress(clamp(tmcH - 40, 0, 570));
+                sbTmcBgR.setProgress(clamp(tmcMarkBgR, 0, 255));
+                sbTmcBgG.setProgress(clamp(tmcMarkBgG, 0, 255));
+                sbTmcBgB.setProgress(clamp(tmcMarkBgB, 0, 255));
+                sbTmcFgR.setProgress(clamp(tmcMarkFgR, 0, 255));
+                sbTmcFgG.setProgress(clamp(tmcMarkFgG, 0, 255));
+                sbTmcFgB.setProgress(clamp(tmcMarkFgB, 0, 255));
+                if (cbTmcShow != null) {
+                    cbTmcShow.setChecked(tmcShow);
+                }
+            } finally {
+                syncing = false;
+            }
+            syncLabels();
+            updateTmcPreview();
+            return;
+        }
         if (CMP_OTHER.equals(selected)) {
             if (cbDnLamp != null) {
                 cbDnLamp.setChecked(dnLamp);
@@ -1744,29 +1776,6 @@ public class MainActivity extends Activity {
             updateLanePreview();
             return;
         }
-        if (CMP_TMC.equals(selected)) {
-            syncing = true;
-            try {
-                sbTmcX.setProgress(clamp(tmcX, 0, X_MAX));
-                sbTmcY.setProgress(clamp(tmcY, 0, Y_MAX));
-                sbTmcW.setProgress(clamp(tmcW - 4, 0, 196));
-                sbTmcH.setProgress(clamp(tmcH - 40, 0, 570));
-                sbTmcBgR.setProgress(clamp(tmcMarkBgR, 0, 255));
-                sbTmcBgG.setProgress(clamp(tmcMarkBgG, 0, 255));
-                sbTmcBgB.setProgress(clamp(tmcMarkBgB, 0, 255));
-                sbTmcFgR.setProgress(clamp(tmcMarkFgR, 0, 255));
-                sbTmcFgG.setProgress(clamp(tmcMarkFgG, 0, 255));
-                sbTmcFgB.setProgress(clamp(tmcMarkFgB, 0, 255));
-                if (cbTmcShow != null) {
-                    cbTmcShow.setChecked(tmcShow);
-                }
-            } finally {
-                syncing = false;
-            }
-            syncLabels();
-            updateTmcPreview();
-            return;
-        }
         sbX.setProgress(clamp(x, 0, X_MAX));
         sbY.setProgress(clamp(y, 0, Y_MAX));
         if (sbScale != null) {
@@ -1793,6 +1802,23 @@ public class MainActivity extends Activity {
     }
 
     private void syncLabels() {
+        if (CMP_TMC.equals(selected)) {
+            if (tvTmcX != null) {
+                tvTmcX.setText(String.valueOf(sbTmcX.getProgress()));
+                tvTmcY.setText(String.valueOf(sbTmcY.getProgress()));
+                tvTmcW.setText(String.valueOf(sbTmcW.getProgress() + 4));
+                tvTmcH.setText(String.valueOf(sbTmcH.getProgress() + 40));
+            }
+            if (tvTmcBgR != null && sbTmcBgR != null) {
+                tvTmcBgR.setText(String.valueOf(sbTmcBgR.getProgress()));
+                tvTmcBgG.setText(String.valueOf(sbTmcBgG.getProgress()));
+                tvTmcBgB.setText(String.valueOf(sbTmcBgB.getProgress()));
+                tvTmcFgR.setText(String.valueOf(sbTmcFgR.getProgress()));
+                tvTmcFgG.setText(String.valueOf(sbTmcFgG.getProgress()));
+                tvTmcFgB.setText(String.valueOf(sbTmcFgB.getProgress()));
+            }
+            return;
+        }
         if (CMP_OTHER.equals(selected)) {
             if (tvViewLevel != null && sbViewLevel != null) {
                 tvViewLevel.setText(String.format(java.util.Locale.US, "%.1f",

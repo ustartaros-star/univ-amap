@@ -10,7 +10,7 @@ import android.view.View;
 
 /**
  * 自绘「全程路况条」——样式对齐主屏右侧竖条：
- *   白色圆角描边轨道 + 按路况分段着色 + 顶部蓝色终点小圆点 + 底部白色圆形车标（内为蓝色导航箭头）。
+ *   白色圆角描边轨道 + 按路况分段着色 + 白色圆形车标（内为蓝色三角镖，随行程上移）。
  * 宽高完全按配置动态绘制（默认 24x452，与主屏条实测一致）。
  */
 class RouteTrafficBarView extends View {
@@ -19,12 +19,13 @@ class RouteTrafficBarView extends View {
     private static final int COLOR_SLOW = 0xFFFFC800;    /* 缓行 */
     private static final int COLOR_JAM = 0xFFFF3C00;     /* 拥堵 */
     private static final int COLOR_HEAVY = 0xFF8B1E1E;   /* 严重拥堵 */
-    private static final int COLOR_UNKNOWN = 0xFFB8B8B8; /* 未知/起点 */
+    private static final int COLOR_NO_DATA = 0xFF2B70FF; /* 无路况数据（主屏为蓝色段） */
+    private static final int COLOR_START = 0xFFCFCFCF;   /* 起点/已行驶段（灰色） */
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path clipPath = new Path();
-    private final Path arrowPath = new Path();
+    private final Path markPath = new Path();
     private final RectF rect = new RectF();
 
     private int[] status = new int[0];
@@ -80,10 +81,12 @@ class RouteTrafficBarView extends View {
                 return COLOR_JAM;
             case 4:
                 return COLOR_HEAVY;
+            case 0:
+                return COLOR_NO_DATA;   /* 主屏顶部/无数据段为蓝色 */
             case 10:
-                return COLOR_UNKNOWN;
+                return COLOR_START;     /* 起点/已行驶段为灰色 */
             default:
-                return COLOR_UNKNOWN;
+                return COLOR_START;
         }
     }
 
@@ -112,14 +115,14 @@ class RouteTrafficBarView extends View {
             return;
         }
 
-        /* 内芯按路况分段：从底(起点)到顶(终点)依次绘制 */
+        /* 内芯按路况分段：从底(起点)到顶(终点)依次绘制（顶部段也填满圆角） */
         canvas.save();
         rect.set(innerL, innerT, innerR, innerB);
         float rr = Math.max(0, Math.min(innerW, innerH) / 2f);
         clipPath.reset();
         clipPath.addRoundRect(rect, rr, rr, Path.Direction.CW);
         canvas.clipPath(clipPath);
-        paint.setColor(COLOR_UNKNOWN);
+        paint.setColor(COLOR_START);
         canvas.drawRect(innerL, innerT, innerR, innerB, paint);
 
         int n = Math.min(status.length, percent.length);
@@ -140,37 +143,35 @@ class RouteTrafficBarView extends View {
         }
         canvas.restore();
 
-        /* 顶部蓝色终点小圆点（主屏条顶部的小蓝点） */
-        float capR = Math.max(2f, w * 0.17f);
-        paint.setColor(markFg);
-        canvas.drawCircle(w / 2f, border + capR * 0.9f, capR, paint);
-
-        /* 底部/当前位置：白色圆形车标 + 蓝色导航箭头（随进度上下移动） */
-        float p = 0f;
+        /* 白色圆形车标（直径≈条宽，带细描边保证白圈可见） */
+        float p2 = 0f;
         if (totalDistance > 0) {
-            p = finishDistance / (float) totalDistance;
+            p2 = finishDistance / (float) totalDistance;
         }
-        p = Math.max(0f, Math.min(1f, p));
-        float markR = Math.max(w * 0.5f, 5f);   /* 车标圆形直径≈条宽，与主屏一致 */
+        p2 = Math.max(0f, Math.min(1f, p2));
+        float markR = Math.max(w * 0.54f, 6f);
         float avail = Math.max(0f, innerH - markR * 2f);
-        float cy = innerB - markR - p * avail;
+        float cy = innerB - markR - p2 * avail;
         paint.setColor(markBg);
         canvas.drawCircle(w / 2f, cy, markR, paint);
-        /* 车标内蓝色导航箭头 */
+        /* 浅灰细描边 */
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(Math.max(1f, w * 0.045f));
+        stroke.setColor(0x33202020);
+        canvas.drawCircle(w / 2f, cy, markR, stroke);
+        stroke.setStyle(Paint.Style.FILL);
+
+        /* 车标内蓝色三角镖（尖角朝上，与主屏车标一致） */
+        float a = markR * 0.74f;
+        markPath.reset();
+        markPath.moveTo(0f, -a * 0.72f);          /* 顶点 */
+        markPath.lineTo(a * 0.56f, a * 0.52f);     /* 右下 */
+        markPath.lineTo(-a * 0.56f, a * 0.52f);    /* 左下 */
+        markPath.close();
         paint.setColor(markFg);
-        float a = markR * 0.72f;
-        arrowPath.reset();
-        arrowPath.moveTo(0f, -a * 0.62f);
-        arrowPath.lineTo(a * 0.55f, a * 0.22f);
-        arrowPath.lineTo(a * 0.18f, a * 0.22f);
-        arrowPath.lineTo(a * 0.18f, a * 0.62f);
-        arrowPath.lineTo(-a * 0.18f, a * 0.62f);
-        arrowPath.lineTo(-a * 0.18f, a * 0.22f);
-        arrowPath.lineTo(-a * 0.55f, a * 0.22f);
-        arrowPath.close();
         canvas.save();
         canvas.translate(w / 2f, cy);
-        canvas.drawPath(arrowPath, paint);
+        canvas.drawPath(markPath, paint);
         canvas.restore();
     }
 }
