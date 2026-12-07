@@ -10,7 +10,8 @@ import android.view.View;
 
 /**
  * 自绘「全程路况条」——样式对齐主屏右侧竖条：
- *   白色圆角描边轨道 + 按路况分段着色 + 白色圆形车标（内为蓝色三角镖，随行程上移）。
+ *   白色圆角描边轨道 + 按路况分段着色 + 白色圆形车标（内为蓝色飞镖箭头，随行程上移）。
+ * 车标圆比条更宽（可穿出路况条两侧），窗口宽度会自动包含圆的外溢部分。
  * 宽高完全按配置动态绘制（默认 24x452，与主屏条实测一致）。
  */
 class RouteTrafficBarView extends View {
@@ -34,6 +35,8 @@ class RouteTrafficBarView extends View {
     private int finishDistance = 0;
     private int barW = 24;
     private int barH = 452;
+    private int markR = 19;
+    private int viewW = 38;
     private int markBg = 0xFFFFFFFF;
     private int markFg = 0xFF2B70FF;
 
@@ -41,12 +44,28 @@ class RouteTrafficBarView extends View {
         super(c);
     }
 
+    /** 车标圆半径：比条更宽（0.8×条宽），但不超过高度的一半多。 */
+    static int markerRadiusFor(int w, int h) {
+        int r = Math.round(w * 0.8f);
+        r = Math.min(r, Math.round(h * 0.42f));
+        return Math.max(r, 6);
+    }
+
+    /** 窗口需要多宽：车标圆左右外溢部分也要包含进来，否则会被窗口裁掉。 */
+    static int windowWidthFor(int w, int h) {
+        return Math.max(w, markerRadiusFor(w, h) * 2 + 2);
+    }
+
     void setBarSize(int w, int h) {
         int nw = Math.max(4, w);
         int nh = Math.max(24, h);
-        if (nw != barW || nh != barH) {
+        int nr = markerRadiusFor(nw, nh);
+        int nvw = Math.max(nw, nr * 2 + 2);
+        if (nw != barW || nh != barH || nr != markR || nvw != viewW) {
             barW = nw;
             barH = nh;
+            markR = nr;
+            viewW = nvw;
             requestLayout();
             invalidate();
         }
@@ -68,7 +87,7 @@ class RouteTrafficBarView extends View {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        setMeasuredDimension(barW, barH);
+        setMeasuredDimension(viewW, barH);
     }
 
     private static int colorFor(int s) {
@@ -97,17 +116,20 @@ class RouteTrafficBarView extends View {
         if (w <= 0 || h <= 0) {
             return;
         }
+        float offX = (getWidth() - w) / 2f;
+        float left = offX;
+        float right = offX + w;
         float outerR = w / 2f;
         /* 白色轨道（主屏：24px 宽里白色描边 4px、内芯 16px） */
         int border = Math.max(2, Math.round(w * 4f / 24f));
         stroke.setStyle(Paint.Style.FILL);
         stroke.setColor(Color.WHITE);
-        rect.set(0, 0, w, h);
+        rect.set(left, 0, right, h);
         canvas.drawRoundRect(rect, outerR, outerR, stroke);
 
-        float innerL = border;
+        float innerL = left + border;
         float innerT = border;
-        float innerR = w - border;
+        float innerR = right - border;
         float innerB = h - border;
         float innerW = innerR - innerL;
         float innerH = innerB - innerT;
@@ -143,34 +165,29 @@ class RouteTrafficBarView extends View {
         }
         canvas.restore();
 
-        /* 白色圆形车标（直径≈条宽，带细描边保证白圈可见） */
+        /* 白色圆形车标（比条宽、可穿出条外；内部蓝色飞镖箭头） */
         float p2 = 0f;
         if (totalDistance > 0) {
             p2 = finishDistance / (float) totalDistance;
         }
         p2 = Math.max(0f, Math.min(1f, p2));
-        float markR = Math.max(w * 0.64f, 6f);   /* 车标圆整体放大（直径≈1.28×条宽） */
         float avail = Math.max(0f, innerH - markR * 2f);
         float cy = innerB - markR - p2 * avail;
+        float cx = left + w / 2f;
         paint.setColor(markBg);
-        canvas.drawCircle(w / 2f, cy, markR, paint);
-        /* 浅灰细描边 */
-        stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeWidth(Math.max(1f, w * 0.045f));
-        stroke.setColor(0x33202020);
-        canvas.drawCircle(w / 2f, cy, markR, stroke);
-        stroke.setStyle(Paint.Style.FILL);
+        canvas.drawCircle(cx, cy, markR, paint);
 
-        /* 车标内蓝色三角镖（尖角朝上，与主屏车标一致） */
+        /* 车标内蓝色飞镖（尖角朝上、底部中间凹口，与主屏一致） */
         float a = markR;
         markPath.reset();
-        markPath.moveTo(0f, -a * 0.80f);           /* 顶点（接近圆顶，留少量间距） */
-        markPath.lineTo(a * 0.70f, a * 0.62f);      /* 右下（接近圆边） */
-        markPath.lineTo(-a * 0.70f, a * 0.62f);     /* 左下 */
+        markPath.moveTo(0f, -a * 0.78f);            /* 顶点（接近圆顶，仅留少量间距） */
+        markPath.lineTo(a * 0.70f, a * 0.58f);       /* 右翼尖 */
+        markPath.lineTo(0f, a * 0.20f);             /* 底部凹口 */
+        markPath.lineTo(-a * 0.70f, a * 0.58f);      /* 左翼尖 */
         markPath.close();
         paint.setColor(markFg);
         canvas.save();
-        canvas.translate(w / 2f, cy);
+        canvas.translate(cx, cy);
         canvas.drawPath(markPath, paint);
         canvas.restore();
     }

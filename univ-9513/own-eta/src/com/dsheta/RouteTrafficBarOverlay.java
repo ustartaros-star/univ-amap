@@ -39,6 +39,12 @@ final class RouteTrafficBarOverlay {
     private RouteTrafficBarOverlay() {
     }
 
+    /** 窗口 x：车标圆比条宽，窗口两侧多出 (winW-barW)/2，这里反向偏移让“条”仍在 tmcX。 */
+    private static int windowX() {
+        int winW = RouteTrafficBarView.windowWidthFor(EtaConfig.tmcW, EtaConfig.tmcH);
+        return EtaConfig.tmcX - (winW - EtaConfig.tmcW) / 2;
+    }
+
     /** TMC 分段数据更新（主线程）。 */
     static void update(final int[] status, final float[] percent, final int[] distance,
                        final int total, final int finish) {
@@ -78,6 +84,14 @@ final class RouteTrafficBarOverlay {
             }
             v.setBarSize(EtaConfig.tmcW, EtaConfig.tmcH);
             v.setMarkerColors(EtaConfig.tmcMarkBg, EtaConfig.tmcMarkFg);
+            try {
+                int nx = windowX();
+                if (lp != null && lp.x != nx) {
+                    lp.x = nx;
+                    wm.updateViewLayout(v, lp);
+                }
+            } catch (Throwable ignore) {
+            }
             v.setData(lastStatus, lastPercent, lastTotal, lastFinish);
             v.setVisibility(View.VISIBLE);
             scheduleStaleCheck();
@@ -124,7 +138,7 @@ final class RouteTrafficBarOverlay {
             if (v == null || w == null || p == null) {
                 return;
             }
-            p.x = EtaConfig.tmcX;
+            p.x = windowX();
             p.y = EtaConfig.tmcY;
             v.setBarSize(EtaConfig.tmcW, EtaConfig.tmcH);
             v.setMarkerColors(EtaConfig.tmcMarkBg, EtaConfig.tmcMarkFg);
@@ -199,7 +213,7 @@ final class RouteTrafficBarOverlay {
                             | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                     PixelFormat.TRANSLUCENT);
             p.gravity = Gravity.TOP | Gravity.START;
-            p.x = EtaConfig.tmcX;
+            p.x = windowX();
             p.y = EtaConfig.tmcY;
             w.addView(v, p);
             view = v;
