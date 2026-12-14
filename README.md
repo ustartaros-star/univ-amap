@@ -185,3 +185,25 @@ univ-amap/
 - 交付说明与问题复盘：`交付-视野调节-2026-12-02/`
 - 逆向结论：根目录 `原生布局移植-最终结论.md`、`原生绘制-副屏信息卡-原生方案.md`、
   `视野调节-技术结论与交付-2026-12-02.md` 等
+
+---
+
+## 原版高德 APK（`original-rom/`）
+
+仓库内 `original-rom/` 存放**原版高德车机版 9.5.0.600013 APK**，用于构建飞屏包（`build_own.ps1` 的 `-BaseApk`）。
+Gitee 免费仓库单文件上限 50MB，而原包约 156.8MB，因此拆成 4 个分卷：
+
+- `original-rom/amap-auto-9.5.0.600013-original.apk.part1` ~ `.part4`
+- 合并：运行 `original-rom/合并原版APK.bat`，或
+  `copy /b part1+part2+part3+part4 amap-auto-9.5.0.600013-original.apk`
+- 原包 SHA-256：`de29283db05840661d92d50ddf34927b11ea006522770df3f09b7e3bdaec3c50`
+  （大小 164,447,580 字节）；详见 `original-rom/README.md`。
+
+## 下载最新版（Gitee Release）
+
+在仓库「发行版（Release）」中下载最新版本附件：
+
+- 飞屏包：`飞屏-ETA自绘-西瓜版改-univ-v316.apk`（因 Gitee 单个附件上限 100MB，拆为 `.part1/.part2` 两卷，
+  下载后用同目录 `合并飞屏APK.bat` 或 `copy /b` 合并；SHA-256 见 Release 说明）；
+- 调参 App：`高德仪表调参-v52.apk`（直接安装）；
+- 另有 `安装说明.txt`、`合并飞屏APK.bat`。
